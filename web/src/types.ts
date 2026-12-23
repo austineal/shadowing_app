@@ -40,6 +40,8 @@ export interface Episode {
   updatedAt?: Timestamp | null;
   /** Index of the segment the user was last on. */
   lastSegmentIndex?: number;
+  /** When the user last moved to another phrase in practice; null while the write is on its way. */
+  practicedAt?: Timestamp | null;
   settings?: Partial<PracticeSettings>;
   study?: EpisodeStudy;
 }

@@ -46,6 +46,20 @@ export function episodeLanguage(ep: Pick<Episode, "language" | "detectedLanguage
   return normalizeLanguageCode(code) ?? "unknown";
 }
 
+/** When an episode was last practised (0 = never). Those left partway before `practicedAt` was recorded go by their last change. */
+function practicedMs(ep: Episode): number {
+  if (ep.practicedAt === null) return Infinity; // being saved right now
+  return (ep.practicedAt ?? (ep.lastSegmentIndex ? ep.updatedAt : undefined))?.toMillis() ?? 0;
+}
+
+/** The episodes practised most recently, latest first. */
+export function recentEpisodes(episodes: Episode[], limit: number): Episode[] {
+  return episodes
+    .filter((ep) => ep.status === "ready" && !ep.archived && practicedMs(ep) > 0)
+    .sort((a, b) => (practicedMs(a) < practicedMs(b) ? 1 : -1))
+    .slice(0, limit);
+}
+
 /**
  * A branch of the library tree. Languages are the top level; inside each are the user's
  * folders, then one node per podcast, then episodes that belong to neither.
