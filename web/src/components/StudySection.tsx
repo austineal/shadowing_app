@@ -24,7 +24,7 @@ export function StudySection(props: {
   const [error, setError] = useState<string>();
 
   if (language === "auto") {
-    return <p className="small muted">Study mode needs the episode's language. Set it and re-transcribe first.</p>;
+    return <p className="small muted">Study mode needs the episode's language: choose it above.</p>;
   }
 
   const level = levels[language];

@@ -326,7 +326,7 @@ const importEpisodeFn = httpsCallable<
   { episodeId: string }
 >(functions, "importEpisode");
 // Runs the whole transcription before answering, which takes minutes: far past the default 70 s.
-const retranscribeFn = httpsCallable<{ episodeId: string }, { status: string; error: string | null }>(functions, "retranscribeEpisode", {
+const retranscribeFn = httpsCallable<{ episodeId: string; language?: string }, { status: string; error: string | null }>(functions, "retranscribeEpisode", {
   timeout: 540_000,
 });
 
@@ -381,6 +381,13 @@ export async function importFeedEpisode(params: {
   }
 }
 
-export async function retranscribe(episodeId: string): Promise<{ status: string; error: string | null }> {
-  return (await retranscribeFn({ episodeId })).data;
+/** Transcribes an episode again. With `language`, as that language: its phrases are then rebuilt and study mode is off. */
+export async function retranscribe(episodeId: string, language?: string): Promise<{ status: string; error: string | null }> {
+  return (await retranscribeFn({ episodeId, ...(language ? { language } : {}) })).data;
+}
+
+/** Changes a deck's language. Its cards came with their text, so there's nothing to transcribe. */
+export async function setDeckLanguage(uid: string, episodeId: string, language: string): Promise<void> {
+  // Folders belong to a language, and study material is per language.
+  await updateEpisode(uid, episodeId, { language, folderId: null, "study.enabled": false });
 }
