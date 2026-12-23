@@ -38,6 +38,7 @@ import { OfflineButton } from "../components/OfflineButton";
 import { Info } from "../components/Info";
 import { PassageLabel } from "../components/PassageMap";
 import { StudySection } from "../components/StudySection";
+import { Sheet } from "../components/Sheet";
 import { PhraseStudyContent, PhraseStudySheet } from "../components/PhraseStudySheet";
 import { prepareStudy } from "../lib/study";
 import { DEFAULT_ENGLISH_VOICE } from "../lib/tts/client";
@@ -910,152 +911,150 @@ function SettingsSheet(props: {
   const set = (patch: Partial<PracticeSettings>) => onChange({ ...settings, ...patch });
 
   return (
-    <div className="sheet-backdrop" onClick={props.onClose}>
-      <div className="sheet" onClick={(e) => e.stopPropagation()}>
-        <h2>Practice settings</h2>
+    <Sheet label="Practice settings" onClose={props.onClose}>
+      <h2>Practice settings</h2>
 
-        <div className="slider">
-          <div className="row">
-            <span>Padding around phrases</span>
-            <span className="muted">{settings.paddingMs} ms</span>
-          </div>
-          <input type="range" min={0} max={400} step={20} value={settings.paddingMs} onChange={(e) => set({ paddingMs: Number(e.target.value) })} />
+      <div className="slider">
+        <div className="row">
+          <span>Padding around phrases</span>
+          <span className="muted">{settings.paddingMs} ms</span>
         </div>
-        <div className="slider">
-          <div className="row">
-            <span>Pause after phrase ({props.modeLabel})</span>
-            <span className="muted">{settings.gapFactor.toFixed(1)}× phrase length</span>
-          </div>
-          <input type="range" min={0.5} max={3} step={0.1} value={settings.gapFactor} onChange={(e) => set({ gapFactor: Number(e.target.value) })} />
-        </div>
-        <div className="slider">
-          <div className="row">
-            <span>
-              Repeats per phrase (Auto-advance)
-              <Info>In Auto mode each phrase plays this many times, with a pause after each, before moving to the next one.</Info>
-            </span>
-            <span className="muted">{repeats === 1 ? "once" : `${repeats}×`}</span>
-          </div>
-          <input type="range" min={1} max={MAX_REPEATS} step={1} value={repeats} onChange={(e) => set({ repeats: Number(e.target.value) })} />
-          <div className="row" style={{ marginTop: 4, justifyContent: "flex-start" }}>
-            {REPEAT_PRESETS.map((n) => (
-              <button key={n} className={`btn small ${repeats === n ? "active" : ""}`} onClick={() => set({ repeats: n })}>
-                {n}×
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {props.episode.kind !== "deck" && (
-          <>
-            <hr />
-            <div className="row" style={{ justifyContent: "space-between" }}>
-              <span>Split or merge phrases</span>
-              <button className="btn small" onClick={props.onEditPhrases}>
-                Edit phrases
-              </button>
-            </div>
-
-            <hr />
-            <div className="slider">
-              <div className="row">
-                <span>Maximum phrase length</span>
-                <span className="muted">{maxPhrase} s</span>
-              </div>
-              <input type="range" min={3} max={20} step={1} value={maxPhrase} onChange={(e) => setMaxPhrase(Number(e.target.value))} />
-              <div className="row" style={{ marginTop: 6 }}>
-                <button
-                  className="btn small"
-                  disabled={props.busy !== undefined}
-                  onClick={() => props.onRegenerate(maxPhrase)}
-                >
-                  {props.busy === "regen" ? "Rebuilding…" : "Rebuild phrases"}
-                </button>
-                <span className="small muted">Currently built with {props.segDoc.maxPhraseSec} s max.</span>
-              </div>
-            </div>
-
-            <hr />
-            <div className="row" style={{ justifyContent: "space-between" }}>
-              <span>
-                Text source: <b>{props.segDoc.source === "transcript" ? "your transcript" : "speech recognition"}</b>
-              </span>
-              <button className="btn small" onClick={() => setShowTranscript((v) => !v)}>
-                {props.episode.transcriptPath ? "Replace transcript" : "Attach transcript"}
-              </button>
-            </div>
-            {showTranscript && (
-              <div style={{ marginTop: 10 }}>
-                <textarea className="input" value={transcript} onChange={(e) => setTranscript(e.target.value)} placeholder="Paste the transcript text" />
-                <button
-                  className="btn primary small"
-                  style={{ marginTop: 8 }}
-                  disabled={!transcript.trim() || props.busy !== undefined}
-                  onClick={() => props.onAttachTranscript(transcript)}
-                >
-                  {props.busy === "transcript" ? "Aligning…" : "Align and rebuild phrases"}
-                </button>
-              </div>
-            )}
-          </>
-        )}
-
-        <hr />
-        <div className="row" style={{ justifyContent: "space-between" }}>
-          <span>
-            Language
-            {props.drilled && <Info>Remove this {props.episode.kind === "deck" ? "deck" : "episode"}'s drills before changing its language.</Info>}
-          </span>
-          <div style={{ maxWidth: "62%" }}>
-            <LanguageSelect value={language} onChange={setLanguage} disabled={props.drilled || props.busy !== undefined} />
-          </div>
-        </div>
-        {language !== props.language && language !== "auto" && (
-          <button
-            className="btn primary small"
-            style={{ marginTop: 8 }}
-            disabled={!online || props.busy !== undefined}
-            onClick={() => props.onChangeLanguage(language)}
-          >
-            {props.busy === "language" ? "Changing…" : props.episode.kind === "deck" ? "Change language" : `Transcribe again as ${languageLabel(language)}`}
-          </button>
-        )}
-        {props.error && (
-          <p className="small error" role="alert" style={{ marginTop: 8 }}>
-            {props.error}
-          </p>
-        )}
-
-        <hr />
-        <h2>Study</h2>
-        <StudySection
-          uid={props.uid}
-          episode={props.episode}
-          language={props.language}
-          study={props.study}
-          drilled={props.drilled}
-          settings={settings}
-          onChange={set}
-        />
-
-        <hr />
-        <div className="row" style={{ justifyContent: "space-between" }}>
-          <span>
-            Offline copy
-            <Info>Saves the audio and word timings on this device so the episode plays without a connection.</Info>
-          </span>
-          <OfflineButton uid={props.uid} episode={props.episode} />
-        </div>
-
-        <hr />
-        <p className="small muted">
-          Keyboard shortcuts
-          <Info>Space play/pause · ← → previous/next · r repeat. Lock-screen next/previous buttons also work.</Info>
-        </p>
-        <button className="btn" style={{ marginTop: 14, width: "100%" }} onClick={props.onClose}>
-          Close
-        </button>
+        <input type="range" min={0} max={400} step={20} value={settings.paddingMs} onChange={(e) => set({ paddingMs: Number(e.target.value) })} />
       </div>
-    </div>
+      <div className="slider">
+        <div className="row">
+          <span>Pause after phrase ({props.modeLabel})</span>
+          <span className="muted">{settings.gapFactor.toFixed(1)}× phrase length</span>
+        </div>
+        <input type="range" min={0.5} max={3} step={0.1} value={settings.gapFactor} onChange={(e) => set({ gapFactor: Number(e.target.value) })} />
+      </div>
+      <div className="slider">
+        <div className="row">
+          <span>
+            Repeats per phrase (Auto-advance)
+            <Info>In Auto mode each phrase plays this many times, with a pause after each, before moving to the next one.</Info>
+          </span>
+          <span className="muted">{repeats === 1 ? "once" : `${repeats}×`}</span>
+        </div>
+        <input type="range" min={1} max={MAX_REPEATS} step={1} value={repeats} onChange={(e) => set({ repeats: Number(e.target.value) })} />
+        <div className="row" style={{ marginTop: 4, justifyContent: "flex-start" }}>
+          {REPEAT_PRESETS.map((n) => (
+            <button key={n} className={`btn small ${repeats === n ? "active" : ""}`} onClick={() => set({ repeats: n })}>
+              {n}×
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {props.episode.kind !== "deck" && (
+        <>
+          <hr />
+          <div className="row" style={{ justifyContent: "space-between" }}>
+            <span>Split or merge phrases</span>
+            <button className="btn small" onClick={props.onEditPhrases}>
+              Edit phrases
+            </button>
+          </div>
+
+          <hr />
+          <div className="slider">
+            <div className="row">
+              <span>Maximum phrase length</span>
+              <span className="muted">{maxPhrase} s</span>
+            </div>
+            <input type="range" min={3} max={20} step={1} value={maxPhrase} onChange={(e) => setMaxPhrase(Number(e.target.value))} />
+            <div className="row" style={{ marginTop: 6 }}>
+              <button
+                className="btn small"
+                disabled={props.busy !== undefined}
+                onClick={() => props.onRegenerate(maxPhrase)}
+              >
+                {props.busy === "regen" ? "Rebuilding…" : "Rebuild phrases"}
+              </button>
+              <span className="small muted">Currently built with {props.segDoc.maxPhraseSec} s max.</span>
+            </div>
+          </div>
+
+          <hr />
+          <div className="row" style={{ justifyContent: "space-between" }}>
+            <span>
+              Text source: <b>{props.segDoc.source === "transcript" ? "your transcript" : "speech recognition"}</b>
+            </span>
+            <button className="btn small" onClick={() => setShowTranscript((v) => !v)}>
+              {props.episode.transcriptPath ? "Replace transcript" : "Attach transcript"}
+            </button>
+          </div>
+          {showTranscript && (
+            <div style={{ marginTop: 10 }}>
+              <textarea className="input" value={transcript} onChange={(e) => setTranscript(e.target.value)} placeholder="Paste the transcript text" />
+              <button
+                className="btn primary small"
+                style={{ marginTop: 8 }}
+                disabled={!transcript.trim() || props.busy !== undefined}
+                onClick={() => props.onAttachTranscript(transcript)}
+              >
+                {props.busy === "transcript" ? "Aligning…" : "Align and rebuild phrases"}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+
+      <hr />
+      <div className="row" style={{ justifyContent: "space-between" }}>
+        <span>
+          Language
+          {props.drilled && <Info>Remove this {props.episode.kind === "deck" ? "deck" : "episode"}'s drills before changing its language.</Info>}
+        </span>
+        <div style={{ maxWidth: "62%" }}>
+          <LanguageSelect value={language} onChange={setLanguage} disabled={props.drilled || props.busy !== undefined} />
+        </div>
+      </div>
+      {language !== props.language && language !== "auto" && (
+        <button
+          className="btn primary small"
+          style={{ marginTop: 8 }}
+          disabled={!online || props.busy !== undefined}
+          onClick={() => props.onChangeLanguage(language)}
+        >
+          {props.busy === "language" ? "Changing…" : props.episode.kind === "deck" ? "Change language" : `Transcribe again as ${languageLabel(language)}`}
+        </button>
+      )}
+      {props.error && (
+        <p className="small error" role="alert" style={{ marginTop: 8 }}>
+          {props.error}
+        </p>
+      )}
+
+      <hr />
+      <h2>Study</h2>
+      <StudySection
+        uid={props.uid}
+        episode={props.episode}
+        language={props.language}
+        study={props.study}
+        drilled={props.drilled}
+        settings={settings}
+        onChange={set}
+      />
+
+      <hr />
+      <div className="row" style={{ justifyContent: "space-between" }}>
+        <span>
+          Offline copy
+          <Info>Saves the audio and word timings on this device so the episode plays without a connection.</Info>
+        </span>
+        <OfflineButton uid={props.uid} episode={props.episode} />
+      </div>
+
+      <hr />
+      <p className="small muted">
+        Keyboard shortcuts
+        <Info>Space play/pause · ← → previous/next · r repeat. Lock-screen next/previous buttons also work.</Info>
+      </p>
+      <button className="btn" style={{ marginTop: 14, width: "100%" }} onClick={props.onClose}>
+        Close
+      </button>
+    </Sheet>
   );
 }

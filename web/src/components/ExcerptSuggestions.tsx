@@ -13,6 +13,7 @@ import { loadDefaultSettings } from "../lib/settings";
 import { setStudyLevel } from "../lib/study";
 import { CEFR_LEVELS, type CefrLevel, type Drill, type Episode, type ExcerptSection, type Segment } from "../types";
 import { Info } from "./Info";
+import { Sheet } from "./Sheet";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -92,95 +93,92 @@ export function ExcerptSuggestionsSheet(props: {
   };
 
   return (
-    <div className="sheet-backdrop" onClick={props.onClose}>
-      <div className="sheet suggestions-sheet" onClick={(e) => e.stopPropagation()}>
-        <h2>
-          Suggested excerpts
+    <Sheet label="Suggested excerpts" onClose={props.onClose}>
+      <h2>
+        Suggested excerpts
+        <Info>
+          AI splits the episode into self-contained sections of about {minutes} minutes: roughly two weeks of new material
+          at your {languageLabel(language)} pace
+          {pace.measured ? "" : " (estimated from your schedule until you've drilled for two weeks)"}.
+        </Info>
+      </h2>
+
+      {!level && (
+        <label className="row small" style={{ marginTop: 10 }}>
+          Your level in {languageLabel(language)}:
+          <select
+            className="input compact"
+            value=""
+            onChange={(e) => void setStudyLevel(uid, language, e.target.value as CefrLevel)}
+          >
+            <option value="">Not set</option>
+            {CEFR_LEVELS.map((l) => (
+              <option key={l} value={l}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+
+      {suggestions === undefined ? (
+        <div className="center">
+          <div className="spinner" />
+        </div>
+      ) : sections.length === 0 ? (
+        <div style={{ marginTop: 12 }}>
+          <button className="btn primary" disabled={busy || !level} onClick={() => void run()}>
+            {busy ? "Reading the transcript…" : "Suggest excerpts"}
+          </button>
           <Info>
-            AI splits the episode into self-contained sections of about {minutes} minutes: roughly two weeks of new material
-            at your {languageLabel(language)} pace
-            {pace.measured ? "" : " (estimated from your schedule until you've drilled for two weeks)"}.
+            AI reads the whole transcript, which takes a minute or two for a long episode. You can close this and come back;
+            the suggestions are saved with the episode.
           </Info>
-        </h2>
-
-        {!level && (
-          <label className="row small" style={{ marginTop: 10 }}>
-            Your level in {languageLabel(language)}:
-            <select
-              className="input"
-              style={{ width: "auto", padding: "4px 8px", minHeight: 32 }}
-              value=""
-              onChange={(e) => void setStudyLevel(uid, language, e.target.value as CefrLevel)}
-            >
-              <option value="">Not set</option>
-              {CEFR_LEVELS.map((l) => (
-                <option key={l} value={l}>
-                  {l}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-
-        {suggestions === undefined ? (
-          <div className="center">
-            <div className="spinner" />
-          </div>
-        ) : sections.length === 0 ? (
-          <div style={{ marginTop: 12 }}>
-            <button className="btn primary" disabled={busy || !level} onClick={() => void run()}>
-              {busy ? "Reading the transcript…" : "Suggest excerpts"}
-            </button>
-            <Info>
-              AI reads the whole transcript, which takes a minute or two for a long episode. You can close this and come back;
-              the suggestions are saved with the episode.
-            </Info>
-          </div>
-        ) : (
-          <>
-            <div className="suggestions">
-              {sections.map((s, i) => {
-                const drilling = overlaps(s);
-                const note = levelNote(s.level, level);
-                return (
-                  <div key={i} className={`suggestion ${s.speaking} ${i === next ? "next" : ""}`}>
-                    <div className="suggestion-head">
-                      <span className="title">{s.title}</span>
-                      {i === next && <span className="pill ready">Next</span>}
-                      {drilling ? <span className="pill busy">Drilling</span> : <span className="pill">{SPEAKING_LABEL[s.speaking]}</span>}
-                    </div>
-                    <div className="small muted">
-                      {formatTime(s.start)}–{formatTime(s.end)} · {formatMinutes(s.end - s.start)} · {s.level}
-                      {note ? ` (${note})` : ""}
-                      {s.speaking !== "skip" ? ` · ${formatLearningTime(s.end - s.start, pace)} to learn` : ""}
-                    </div>
-                    <p className="small">{s.summary}</p>
-                    <p className="small muted">{s.why}</p>
-                    {s.speaking !== "skip" && !drilling && (
-                      <button className="btn small" onClick={() => choose(s)}>
-                        Choose
-                      </button>
-                    )}
+        </div>
+      ) : (
+        <>
+          <div className="suggestions">
+            {sections.map((s, i) => {
+              const drilling = overlaps(s);
+              const note = levelNote(s.level, level);
+              return (
+                <div key={i} className={`suggestion ${s.speaking} ${i === next ? "next" : ""}`}>
+                  <div className="suggestion-head">
+                    <span className="title">{s.title}</span>
+                    {i === next && <span className="pill ready">Next</span>}
+                    {drilling ? <span className="pill busy">Drilling</span> : <span className="pill">{SPEAKING_LABEL[s.speaking]}</span>}
                   </div>
-                );
-              })}
-            </div>
-            <div className="row" style={{ marginTop: 12 }}>
-              <button className="btn small" disabled={busy || !level} onClick={() => void run()}>
-                {busy ? "Reading the transcript…" : "Suggest again"}
-              </button>
-              <span className="small muted">
-                Made for {suggestions?.level}, about {suggestions?.minutes} min each
-              </span>
-            </div>
-          </>
-        )}
-        {error && <p className="small error">{error}</p>}
-        <button className="btn" style={{ marginTop: 14, width: "100%" }} onClick={props.onClose}>
-          Close
-        </button>
-      </div>
-    </div>
+                  <div className="small muted">
+                    {formatTime(s.start)}–{formatTime(s.end)} · {formatMinutes(s.end - s.start)} · {s.level}
+                    {note ? ` (${note})` : ""}
+                    {s.speaking !== "skip" ? ` · ${formatLearningTime(s.end - s.start, pace)} to learn` : ""}
+                  </div>
+                  <p className="small">{s.summary}</p>
+                  <p className="small muted">{s.why}</p>
+                  {s.speaking !== "skip" && !drilling && (
+                    <button className="btn small" onClick={() => choose(s)}>
+                      Choose
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          <div className="row" style={{ marginTop: 12 }}>
+            <button className="btn small" disabled={busy || !level} onClick={() => void run()}>
+              {busy ? "Reading the transcript…" : "Suggest again"}
+            </button>
+            <span className="small muted">
+              Made for {suggestions?.level}, about {suggestions?.minutes} min each
+            </span>
+          </div>
+        </>
+      )}
+      {error && <p className="small error">{error}</p>}
+      <button className="btn" style={{ marginTop: 14, width: "100%" }} onClick={props.onClose}>
+        Close
+      </button>
+    </Sheet>
   );
 }
 

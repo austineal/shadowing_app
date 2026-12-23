@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { highlightSpans, isKnownNote, knownMatches, visibleNotes } from "../lib/notes";
 import { clearThread, explainPhrase, markNoteKnown, unmarkKnown, type ExplainMode } from "../lib/study";
 import type { KnownNote, PhraseStudy } from "../types";
+import { Sheet } from "./Sheet";
 
 const KIND_LABEL: Record<string, string> = {
   grammar: "Grammar",
@@ -23,14 +24,12 @@ type StudyProps = {
 /** Translation, notes and follow-up questions for one phrase, in a bottom sheet. */
 export function PhraseStudySheet(props: StudyProps & { onClose: () => void }) {
   return (
-    <div className="sheet-backdrop" onClick={props.onClose}>
-      <div className="sheet study-sheet" onClick={(e) => e.stopPropagation()}>
-        <PhraseStudyContent {...props} />
-        <button className="btn" style={{ marginTop: 14, width: "100%" }} onClick={props.onClose}>
-          Close
-        </button>
-      </div>
-    </div>
+    <Sheet label="Study notes" className="study-sheet" onClose={props.onClose}>
+      <PhraseStudyContent {...props} />
+      <button className="btn" style={{ marginTop: 14, width: "100%" }} onClick={props.onClose}>
+        Close
+      </button>
+    </Sheet>
   );
 }
 

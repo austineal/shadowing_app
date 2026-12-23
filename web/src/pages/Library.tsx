@@ -464,7 +464,8 @@ function EpisodeRow({ ep, place, ctx }: { ep: Episode; place?: string; ctx: Tree
       data-anchor={`ep:${ep.id}`}
       onClick={open}
       onKeyDown={(e) => {
-        if (e.key !== "Enter" || e.target !== e.currentTarget) return;
+        if ((e.key !== "Enter" && e.key !== " ") || e.target !== e.currentTarget) return;
+        e.preventDefault(); // Space would scroll the page
         ctx.remember();
         open();
       }}

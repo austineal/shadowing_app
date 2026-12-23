@@ -48,8 +48,7 @@ export function StudySection(props: {
       <div className="row" style={{ justifyContent: "space-between", marginBottom: 10 }}>
         <span>Your level in {languageLabel(language)}</span>
         <select
-          className="input"
-          style={{ width: "auto", padding: "4px 8px", minHeight: 32 }}
+          className="input compact"
           value={level ?? ""}
           onChange={(e) => void setStudyLevel(uid, language, e.target.value as CefrLevel)}
           aria-label="Your level"
@@ -158,8 +157,7 @@ function EnglishAudio(props: { study: Study; settings: PracticeSettings; onChang
       <div className="row" style={{ justifyContent: "space-between" }}>
         <span className="small">English voice</span>
         <select
-          className="input"
-          style={{ width: "auto", padding: "4px 8px", minHeight: 32 }}
+          className="input compact"
           value={voiceId}
           onChange={(e) => props.onChange({ englishVoice: e.target.value })}
           aria-label="English voice"
@@ -191,8 +189,7 @@ function EnglishAudio(props: { study: Study; settings: PracticeSettings; onChang
             ▶ Try voice
           </button>
           <select
-            className="input"
-            style={{ width: "auto", padding: "4px 8px", minHeight: 32 }}
+            className="input compact"
             value={settings.english ?? "off"}
             onChange={(e) => props.onChange({ english: e.target.value as PracticeSettings["english"] })}
             aria-label="When to play English"
