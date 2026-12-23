@@ -45,8 +45,7 @@ export function DrillNeedsStudy(props: {
         <label className="row small">
           Your level in {languageLabel(language)}, for the translations and notes:
           <select
-            className="input"
-            style={{ width: "auto", padding: "4px 8px", minHeight: 32 }}
+            className="input compact"
             value=""
             onChange={(e) => void setStudyLevel(uid, language, e.target.value as CefrLevel)}
           >

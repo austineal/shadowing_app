@@ -34,7 +34,11 @@ export function Info({ children, label = "More info" }: { children: ReactNode; l
       if (e.type === "pointerdown" && (popover.current?.contains(t) || button.current?.contains(t))) return;
       setOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault(); // closes just this, not the sheet it's in
+      setOpen(false);
+    };
     document.addEventListener("pointerdown", close, true);
     window.addEventListener("scroll", close, true);
     window.addEventListener("resize", close);
@@ -76,7 +80,8 @@ export function Info({ children, label = "More info" }: { children: ReactNode; l
           >
             {children}
           </div>,
-          document.body,
+          // A sheet is on top of everything else on the page, so its popovers go inside it.
+          button.current?.closest("dialog") ?? document.body,
         )}
     </>
   );

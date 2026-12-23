@@ -18,8 +18,7 @@ function SchedulePicker(props: { keys: string[]; value: string; label: (k: strin
     <label className="row small">
       Schedule:
       <select
-        className="input"
-        style={{ width: "auto", padding: "4px 8px", minHeight: 32 }}
+        className="input compact"
         value={props.value}
         onChange={(e) => props.onChange(e.target.value)}
       >
