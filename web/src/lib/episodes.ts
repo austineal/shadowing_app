@@ -281,19 +281,30 @@ export async function removeEpisodeOfflineData(uid: string, episode: Episode): P
   }
 }
 
+/** Deletes everything in a Storage folder. What's already gone is fine; any other failure is thrown. */
+async function deleteFolderFiles(path: string): Promise<void> {
+  const { items } = await listAll(ref(storage, path));
+  await Promise.all(
+    items.map((item) =>
+      deleteObject(item).catch((e: unknown) => {
+        if ((e as { code?: string }).code !== "storage/object-not-found") throw e;
+      }),
+    ),
+  );
+}
+
+/** Deletes an episode and its files. The episode itself goes last, so if anything fails it's still there to try again. */
 export async function deleteEpisode(uid: string, episode: Episode): Promise<void> {
   const episodeId = episode.id;
   await removeEpisodeOfflineData(uid, episode).catch(() => undefined);
-  const folder = ref(storage, `users/${uid}/episodes/${episodeId}`);
-  const listing = await listAll(folder).catch(() => ({ items: [] as ReturnType<typeof ref>[] }));
+  const folder = `users/${uid}/episodes/${episodeId}`;
   // A deck whose build didn't finish still has its clips in a subfolder.
-  const clips = await listAll(ref(storage, `users/${uid}/episodes/${episodeId}/clips`)).catch(() => ({ items: [] as ReturnType<typeof ref>[] }));
-  await Promise.all([...listing.items, ...clips.items].map((item) => deleteObject(item).catch(() => undefined)));
-  await deleteDoc(segmentsDoc(uid, episodeId)).catch(() => undefined);
-  await deleteDoc(doc(db, "users", uid, "episodes", episodeId, "data", "excerpts")).catch(() => undefined);
+  await Promise.all([deleteFolderFiles(folder), deleteFolderFiles(`${folder}/clips`)]);
+  await deleteDoc(segmentsDoc(uid, episodeId));
+  await deleteDoc(doc(db, "users", uid, "episodes", episodeId, "data", "excerpts"));
   // Drill excerpts of the episode go with it.
-  const drills = await getDocs(query(collection(db, "users", uid, "drills"), where("episodeId", "==", episodeId))).catch(() => null);
-  await Promise.all((drills?.docs ?? []).map((d) => deleteDoc(d.ref).catch(() => undefined)));
+  const drills = await getDocs(query(collection(db, "users", uid, "drills"), where("episodeId", "==", episodeId)));
+  await Promise.all(drills.docs.map((d) => deleteDoc(d.ref)));
   await deleteDoc(episodeDoc(uid, episodeId));
 }
 

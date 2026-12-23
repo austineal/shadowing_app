@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "npm --prefix web run dev",
     "build": "npm --prefix web run build && npm --prefix functions run build",
-    "test": "npm --prefix web test",
+    "test": "npm --prefix web test && npm --prefix functions test",
     "typecheck": "npx --prefix web tsc -p web/tsconfig.app.json --noEmit && npm --prefix functions run build",
     "deploy": "firebase deploy",
     "deploy:web": "firebase deploy --only hosting",
