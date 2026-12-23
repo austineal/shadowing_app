@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { BackButton } from "../components/BackButton";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { FolderSelect } from "../components/FolderSelect";
 import { ShowMore } from "../components/ShowMore";
@@ -30,9 +31,7 @@ export default function Import({ uid }: { uid: string }) {
   return (
     <div className="page">
       <header className="topbar">
-        <Link to="/" className="btn ghost icon" aria-label="Back">
-          ‹
-        </Link>
+        <BackButton fallback="/" />
         <h1>Import</h1>
       </header>
       <div className="tabs">

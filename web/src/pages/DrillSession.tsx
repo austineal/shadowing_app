@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
+import { BackButton, useBeforeLeave } from "../components/BackButton";
 import { Info } from "../components/Info";
 import { PhraseStudySheet } from "../components/PhraseStudySheet";
 import { phraseIndexAt, playedSeconds, useDrillPlayer, type DrillAudioOptions } from "../hooks/useDrillPlayer";
@@ -134,9 +135,7 @@ function Shell({ title, children }: { title: string; children: React.ReactNode }
   return (
     <div className="page drill">
       <header className="topbar">
-        <Link to="/drills" className="btn ghost icon" aria-label="Back">
-          ‹
-        </Link>
+        <BackButton fallback="/drills" />
         <h1>{title}</h1>
       </header>
       {children}
@@ -338,6 +337,18 @@ function SessionView(props: { uid: string; prepared: Prepared; onLearnAnyway: ()
     setNotesOpen(undefined);
   };
 
+  // Back closes the notes, and asks before it stops a session that's playing.
+  useBeforeLeave(
+    notesPhrase
+      ? () => {
+          closeNotes();
+          return false;
+        }
+      : player.state === "playing"
+        ? () => confirm("Stop this session? Everything finished so far is saved.")
+        : undefined,
+  );
+
   const start = () => {
     recorder.start();
     player.play();
@@ -417,16 +428,7 @@ function SessionView(props: { uid: string; prepared: Prepared; onLearnAnyway: ()
   return (
     <div className="page drill">
       <header className="topbar">
-        <Link
-          to="/drills"
-          className="btn ghost icon"
-          aria-label="Back"
-          onClick={(e) => {
-            if (player.state === "playing" && !confirm("Stop this session? Everything finished so far is saved.")) e.preventDefault();
-          }}
-        >
-          ‹
-        </Link>
+        <BackButton fallback="/drills" />
         <div style={{ flex: 1, minWidth: 0 }}>
           <h1>{title}</h1>
           {plan.blocks.length > 0 && <div className="sub">About {formatMinutes(plan.seconds)}</div>}
@@ -443,9 +445,9 @@ function SessionView(props: { uid: string; prepared: Prepared; onLearnAnyway: ()
             {tally.learnedPassages > 0 && `${tally.learnedPassages} ${tally.learnedPassages === 1 ? "passage" : "passages"} learned. `}
             {tally.learnedCards > 0 && `${tally.learnedCards} new ${tally.learnedCards === 1 ? "card" : "cards"}.`}
           </p>
-          <Link to="/drills" className="btn primary">
+          <BackButton fallback="/drills" className="btn primary">
             Back to drills
-          </Link>
+          </BackButton>
         </div>
       ) : started && cur ? (
         <>
@@ -536,9 +538,11 @@ function SessionView(props: { uid: string; prepared: Prepared; onLearnAnyway: ()
           )}
           {notSaved}
           <HeldBack prepared={prepared} now={now} onLearnAnyway={props.onLearnAnyway} />
-          <Link to="/drills" className="btn" style={{ marginTop: 14 }}>
-            Back to drills
-          </Link>
+          <p style={{ marginTop: 14 }}>
+            <BackButton fallback="/drills" className="btn">
+              Back to drills
+            </BackButton>
+          </p>
         </div>
       ) : (
         <div className="section drill-ready">

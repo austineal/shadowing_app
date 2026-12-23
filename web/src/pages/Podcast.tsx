@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { BackButton } from "../components/BackButton";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { LanguageSelect } from "../components/LanguageSelect";
 import { ShowMore } from "../components/ShowMore";
@@ -177,9 +178,7 @@ function Shell({ title, children, right }: { title: string; children: React.Reac
   return (
     <div className="page">
       <header className="topbar">
-        <Link to="/" className="btn ghost icon" aria-label="Back">
-          ‹
-        </Link>
+        <BackButton fallback="/" />
         <h1>{title}</h1>
         {right}
       </header>

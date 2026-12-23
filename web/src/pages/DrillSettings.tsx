@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useStudyLevels } from "../hooks/useLive";
 import { Link } from "react-router-dom";
+import { BackButton } from "../components/BackButton";
 import { Info } from "../components/Info";
 import { PassageMap, PassageMapKey } from "../components/PassageMap";
 import { ReviewForecast } from "../components/ReviewForecast";
@@ -51,9 +52,7 @@ export default function DrillSettings({ uid }: { uid: string }) {
   return (
     <div className="page">
       <header className="topbar">
-        <Link to="/drills" className="btn ghost icon" aria-label="Back">
-          ‹
-        </Link>
+        <BackButton fallback="/drills" />
         <h1>
           Drill schedules
           <Info>
