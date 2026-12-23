@@ -1,5 +1,6 @@
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
+import { BackButton, useBeforeLeave } from "../components/BackButton";
 import { useEpisode, useSegmentsDoc } from "../hooks/useEpisode";
 import { useDrills, useExcerptSuggestions, useNow } from "../hooks/useDrills";
 import { useAutosave } from "../hooks/useAutosave";
@@ -85,9 +86,7 @@ function Shell({ title, children, right }: { title: string; children: React.Reac
   return (
     <div className="page practice">
       <header className="topbar">
-        <Link to="/" className="btn ghost icon" aria-label="Back">
-          ‹
-        </Link>
+        <BackButton fallback="/" />
         <h1>{title}</h1>
         {right}
       </header>
@@ -445,6 +444,18 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
     setStudyIndex(player.index);
   };
   const sheetPhrase = studyIndex === undefined ? undefined : study.phraseAt(studyIndex);
+  // Back closes an open sheet rather than leaving the episode.
+  const sheetOpen = (suggesting && study.enabled) || !!sheetPhrase || showSettings;
+  useBeforeLeave(
+    sheetOpen
+      ? () => {
+          setSuggesting(false);
+          setStudyIndex(undefined);
+          setShowSettings(false);
+          return false;
+        }
+      : undefined,
+  );
   const repeats = clampRepeats(settings.repeats);
   const modeLabel = useMemo(
     () => ({ manual: "Manual", auto: "Auto-advance", loop: "Loop phrase" })[settings.mode],
@@ -508,9 +519,7 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
   return (
     <div className={`page practice ${panel ? "with-panel" : ""}`}>
       <header className="topbar">
-        <Link to="/" className="btn ghost icon" aria-label="Back" onClick={() => player.stop()}>
-          ‹
-        </Link>
+        <BackButton fallback="/" />
         <div style={{ flex: 1, minWidth: 0 }}>
           <h1>{episode.title}</h1>
           <div className="sub">
