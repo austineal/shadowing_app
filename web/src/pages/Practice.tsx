@@ -439,9 +439,17 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
 
   const current = segments[player.index];
   const currentStudy = study.phraseAt(player.index);
+  /** Whether closing the study sheet carries on playing. */
+  const resumeAfterStudy = useRef(false);
   const openStudy = () => {
+    resumeAfterStudy.current = player.phase !== "idle";
     player.stop();
     setStudyIndex(player.index);
+  };
+  const closeStudy = () => {
+    setStudyIndex(undefined);
+    if (resumeAfterStudy.current) player.replay();
+    resumeAfterStudy.current = false;
   };
   const sheetPhrase = studyIndex === undefined ? undefined : study.phraseAt(studyIndex);
   // Back closes an open sheet rather than leaving the episode.
@@ -450,7 +458,7 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
     sheetOpen
       ? () => {
           setSuggesting(false);
-          setStudyIndex(undefined);
+          if (sheetPhrase) closeStudy();
           setShowSettings(false);
           return false;
         }
@@ -517,7 +525,7 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
   };
 
   return (
-    <div className={`page practice ${panel ? "with-panel" : ""}`}>
+    <div className={`page practice ${panel ? "with-panel" : ""} ${player.phase === "gap" ? "gap" : ""}`}>
       <header className="topbar">
         <BackButton fallback="/" />
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -530,7 +538,7 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
               : ""}
           </div>
         </div>
-        {language !== "auto" && (
+        {language !== "auto" && !editing && (
           <button
             className={`btn small ${picking || deckDrilling ? "primary" : ""}`}
             onClick={togglePicking}
@@ -539,15 +547,9 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
             + Drill
           </button>
         )}
-        {!isDeck && (
-          <button
-            className={`btn small ${editing ? "primary" : ""}`}
-            onClick={() => {
-              setPicking(null);
-              setEditing((v) => !v);
-            }}
-          >
-            {editing ? "Done" : "Edit"}
+        {editing && (
+          <button className="btn small primary" onClick={() => setEditing(false)}>
+            Done
           </button>
         )}
         <button className="btn ghost icon" aria-label="Settings" onClick={() => {
@@ -649,9 +651,6 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
               </p>
             )}
             {player.error && <p className="small error">{player.error}</p>}
-            <div className={`phrase ${player.phase === "gap" ? "gap" : ""}`}>
-              {current ? current.text : "—"}
-            </div>
             {settings.showTranslation && (currentStudy?.translation ?? current?.english) && (
               <div className="translation">{currentStudy?.translation ?? current?.english}</div>
             )}
@@ -666,13 +665,15 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
                 )}
               </span>
               <span>
-                {player.phase === "gap"
-                  ? "your turn…"
-                  : player.phase === "clip"
-                    ? "English…"
-                    : current
-                      ? `${(current.end - current.start).toFixed(1)}s`
-                      : ""}
+                {player.phase === "loading"
+                  ? "loading…"
+                  : player.phase === "gap"
+                    ? "your turn…"
+                    : player.phase === "clip"
+                      ? "English…"
+                      : current
+                        ? `${(current.end - current.start).toFixed(1)}s`
+                        : ""}
               </span>
               <span>{formatTime(current?.start)}</span>
             </div>
@@ -683,7 +684,7 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
               <button className="btn icon" onClick={player.replay} aria-label="Repeat phrase" disabled={!src}>
                 ↻
               </button>
-              <button className="btn primary icon big" onClick={player.toggle} disabled={!src} aria-label="Play or pause">
+              <button className={`btn primary icon big ${player.phase === "loading" ? "loading" : ""}`} onClick={player.toggle} disabled={!src} aria-label="Play or pause">
                 {player.phase === "idle" ? "▶" : "⏸"}
               </button>
               <button
@@ -694,6 +695,11 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
               >
                 ⏭
               </button>
+              {study.enabled && !panel && (
+                <button className="btn small" disabled={!currentStudy} onClick={openStudy} title="Translation, notes and questions">
+                  Study{currentStudy && study.shownNotes(currentStudy).length > 0 ? ` · ${study.shownNotes(currentStudy).length}` : ""}
+                </button>
+              )}
             </div>
             <div className="modes">
               {(["manual", "auto", "loop"] as const).map((m) => (
@@ -708,7 +714,6 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
               {settings.mode === "auto" && (
                 <select
                   className="input"
-                  style={{ width: "auto", padding: "4px 8px", minHeight: 32 }}
                   value={repeats}
                   onChange={(e) => setSettings((s) => ({ ...s, repeats: Number(e.target.value) }))}
                   aria-label="Repeats per phrase"
@@ -724,14 +729,8 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
                   ))}
                 </select>
               )}
-              {study.enabled && !panel && (
-                <button className="btn small" disabled={!currentStudy} onClick={openStudy} title="Translation, notes and questions">
-                  Study{currentStudy && study.shownNotes(currentStudy).length > 0 ? ` · ${study.shownNotes(currentStudy).length}` : ""}
-                </button>
-              )}
               <select
                 className="input"
-                style={{ width: "auto", padding: "4px 8px", minHeight: 32 }}
                 value={settings.rate}
                 onChange={(e) => setSettings((s) => ({ ...s, rate: Number(e.target.value) }))}
                 aria-label="Playback speed"
@@ -783,7 +782,7 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
           language={language}
           phrase={sheetPhrase}
           known={study.known}
-          onClose={() => setStudyIndex(undefined)}
+          onClose={closeStudy}
         />
       )}
 
@@ -801,6 +800,11 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
           error={sheetError}
           onChange={setSettings}
           onClose={() => setShowSettings(false)}
+          onEditPhrases={() => {
+            setPicking(null);
+            setEditing(true);
+            setShowSettings(false);
+          }}
           onRegenerate={onRegenerate}
           onAttachTranscript={onAttachTranscript}
           onChangeLanguage={onChangeLanguage}
@@ -891,6 +895,7 @@ function SettingsSheet(props: {
   error?: string;
   onChange: (s: PracticeSettings) => void;
   onClose: () => void;
+  onEditPhrases: () => void;
   onRegenerate: (maxPhraseSec: number) => void;
   onAttachTranscript: (text: string) => void;
   onChangeLanguage: (language: string) => void;
@@ -943,6 +948,14 @@ function SettingsSheet(props: {
 
         {props.episode.kind !== "deck" && (
           <>
+            <hr />
+            <div className="row" style={{ justifyContent: "space-between" }}>
+              <span>Split or merge phrases</span>
+              <button className="btn small" onClick={props.onEditPhrases}>
+                Edit phrases
+              </button>
+            </div>
+
             <hr />
             <div className="slider">
               <div className="row">
