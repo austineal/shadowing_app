@@ -16,7 +16,7 @@ export const anthropicApiKey = defineSecret("ANTHROPIC_API_KEY");
 
 /** Claude model that writes translations and study notes. */
 export const claudeModelId = defineString("CLAUDE_MODEL_ID", {
-  default: "claude-opus-5-5",
+  default: "claude-opus-5-6",
   description: "Claude model id for translations and study notes",
 });
 
