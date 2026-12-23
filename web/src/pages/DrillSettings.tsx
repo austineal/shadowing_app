@@ -1,14 +1,17 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useStudyLevels } from "../hooks/useLive";
 import { Link } from "react-router-dom";
 import { BackButton } from "../components/BackButton";
 import { Info } from "../components/Info";
 import { PassageMap, PassageMapKey } from "../components/PassageMap";
+import { ShowMore } from "../components/ShowMore";
 import { ReviewForecast } from "../components/ReviewForecast";
+import { usePaged } from "../hooks/usePaged";
 import { useEpisodes } from "../hooks/useEpisode";
 import { useDrillPrefs, useDrills, useNow, useRecentSessions } from "../hooks/useDrills";
 import { pickAnchorDay } from "../lib/drill/cadence";
 import { DEFAULT_SCHEDULE, FREQUENCIES, SESSION_MINUTES, frequencyOf } from "../lib/drill/labels";
+import { frontier } from "../lib/drill/plan";
 import { STAGE_LABEL, formatProgress, progressOf } from "../lib/drill/progress";
 import { DEFAULT_PLAYS, MAX_PLAYS, PLAY_STAGES } from "../lib/drill/steps";
 import { dayNumber } from "../lib/drill/srs";
@@ -62,11 +65,6 @@ export default function DrillSettings({ uid }: { uid: string }) {
           </Info>
         </h1>
       </header>
-      {!!drills?.length && (
-        <div className="section" style={{ paddingBottom: 0 }}>
-          <PassageMapKey />
-        </div>
-      )}
       {prefs === undefined || drills === undefined ? (
         <div className="center">
           <div className="spinner" />
@@ -92,6 +90,47 @@ export default function DrillSettings({ uid }: { uid: string }) {
       </div>
     </div>
   );
+}
+
+/** Folds opened, kept while the app is open so that coming back finds the page as it was left. */
+const opened = new Set<string>();
+
+/** A line that opens when tapped. What's inside is only drawn while it's open. */
+function Fold({ id, title, summary, children }: { id: string; title: string; summary?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(() => opened.has(id));
+  return (
+    <details
+      className="fold"
+      open={open}
+      onToggle={(e) => {
+        const now = e.currentTarget.open;
+        if (now) opened.add(id);
+        else opened.delete(id);
+        setOpen(now);
+      }}
+    >
+      <summary>
+        <span className="fold-label">
+          <span className="fold-title">{title}</span>
+          {summary && <span className="small muted">{summary}</span>}
+        </span>
+      </summary>
+      {open && <div className="fold-body">{children}</div>}
+    </details>
+  );
+}
+
+/** "Every day · 20 min · 12 excerpts" */
+function scheduleSummary(schedule: DrillSchedule | undefined, drills: Drill[]): string {
+  const decks = drills.filter((d) => d.kind === "cards").length;
+  const excerpts = drills.length - decks;
+  return [
+    schedule ? `${frequencyOf(schedule).label} · ${schedule.minutes} min` : "",
+    excerpts ? `${excerpts} ${excerpts === 1 ? "excerpt" : "excerpts"}` : "",
+    decks ? `${decks} ${decks === 1 ? "deck" : "decks"}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** A language's schedules: its main one, keyed by the language, and any others added for it. */
@@ -125,6 +164,7 @@ function LanguageCard(props: {
     const name = prompt(`What's the new ${languageLabel(language)} schedule for? (a podcast or deck, say)`)?.trim();
     if (!name) return;
     const key = newScheduleKey(language);
+    opened.add(key);
     save(key, withTurn({ ...DEFAULT_SCHEDULE, language, name }, others(key)));
   };
 
@@ -134,6 +174,22 @@ function LanguageCard(props: {
         <div className="row">
           <span className="title">{languageLabel(language)}</span>
           <span className="spacer" />
+          {keys.length > 0 && (
+            <select
+              className="input level-select"
+              aria-label={`Your level in ${languageLabel(language)}`}
+              title="Your level"
+              value={props.level ?? ""}
+              onChange={(e) => void setStudyLevel(uid, language, e.target.value as CefrLevel)}
+            >
+              {!props.level && <option value="">Level</option>}
+              {CEFR_LEVELS.map((l) => (
+                <option key={l} value={l}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          )}
           <label className="row small">
             <input
               type="checkbox"
@@ -147,27 +203,22 @@ function LanguageCard(props: {
             Drill
           </label>
         </div>
-        {keys.length > 0 && (
-          <label className="field-row">
-            <span>Your level</span>
-            <select className="input" value={props.level ?? ""} onChange={(e) => void setStudyLevel(uid, language, e.target.value as CefrLevel)}>
-              {!props.level && <option value="">Not set</option>}
-              {CEFR_LEVELS.map((l) => (
-                <option key={l} value={l}>
-                  {l}
-                </option>
-              ))}
-            </select>
-          </label>
+        {(main || on(language).drills.length > 0) && (
+          <Fold
+            id={language}
+            title={main ? (main.name ?? (extras.length > 0 ? "Main schedule" : "Schedule")) : "Not scheduled"}
+            summary={scheduleSummary(main, on(language).drills)}
+          >
+            {main && extras.length > 0 && <ScheduleName key={main.name} schedule={main} placeholder="Main schedule" onSave={(name) => save(language, { ...main, name })} />}
+            {main && <ScheduleFields schedule={main} others={others(language)} save={(next) => save(language, next)} />}
+            {main && <ReviewForecast schedule={main} drills={on(language).drills} sessions={on(language).sessions} now={now} />}
+            <Excerpts id={language} uid={uid} prefs={prefs} keys={keys} drills={on(language).drills} />
+          </Fold>
         )}
-        {main && extras.length > 0 && <ScheduleName key={main.name} schedule={main} placeholder="Main schedule" onSave={(name) => save(language, { ...main, name })} />}
-        {main && <ScheduleFields schedule={main} others={others(language)} save={(next) => save(language, next)} />}
-        {main && <ReviewForecast schedule={main} drills={on(language).drills} sessions={on(language).sessions} now={now} />}
-        <Excerpts uid={uid} prefs={prefs} keys={keys} drills={on(language).drills} />
         {extras.map((key) => {
           const schedule = prefs.schedules[key];
           return (
-            <div key={key} className="schedule-block">
+            <Fold key={key} id={key} title={schedule.name ?? "Unnamed schedule"} summary={scheduleSummary(schedule, on(key).drills)}>
               <div className="row">
                 <ScheduleName key={schedule.name} schedule={schedule} placeholder="Name" onSave={(name) => save(key, { ...schedule, name })} />
                 <button
@@ -182,8 +233,8 @@ function LanguageCard(props: {
               </div>
               <ScheduleFields schedule={schedule} others={others(key)} save={(next) => save(key, next)} />
               <ReviewForecast schedule={schedule} drills={on(key).drills} sessions={on(key).sessions} now={now} />
-              <Excerpts uid={uid} prefs={prefs} keys={keys} drills={on(key).drills} />
-            </div>
+              <Excerpts id={key} uid={uid} prefs={prefs} keys={keys} drills={on(key).drills} />
+            </Fold>
           );
         })}
         {keys.length > 0 && (
@@ -278,17 +329,36 @@ function ScheduleFields({ schedule, others, save }: { schedule: DrillSchedule; o
   );
 }
 
-/** A schedule's excerpts, oldest first. */
-function Excerpts({ uid, prefs, keys, drills }: { uid: string; prefs: DrillPrefs; keys: string[]; drills: Drill[] }) {
+type ExcerptsProps = { id: string; uid: string; prefs: DrillPrefs; keys: string[]; drills: Drill[] };
+
+/** A schedule's excerpts, oldest first, with those learned in full folded away. */
+function Excerpts(props: ExcerptsProps) {
+  const drills = [...props.drills].sort((a, b) => a.createdAt - b.createdAt);
+  const learned = drills.filter((d) => frontier(d) < 0);
+  const current = drills.filter((d) => frontier(d) >= 0);
   if (drills.length === 0) return null;
   return (
     <div className="excerpts">
-      {[...drills]
-        .sort((a, b) => a.createdAt - b.createdAt)
-        .map((d) => (
-          <ExcerptRow key={d.id} uid={uid} drill={d} prefs={prefs} keys={keys} />
-        ))}
+      <PassageMapKey />
+      <ExcerptList {...props} drills={current} />
+      {learned.length > 0 && (
+        <Fold id={`${props.id}:learned`} title={`Learned in full (${learned.length})`}>
+          <ExcerptList {...props} id={`${props.id}:learned`} drills={learned} />
+        </Fold>
+      )}
     </div>
+  );
+}
+
+function ExcerptList({ id, uid, prefs, keys, drills }: ExcerptsProps) {
+  const paged = usePaged(`excerpts:${id}`, drills);
+  return (
+    <>
+      {paged.shown.map((d) => (
+        <ExcerptRow key={d.id} uid={uid} drill={d} prefs={prefs} keys={keys} />
+      ))}
+      <ShowMore paged={paged} />
+    </>
   );
 }
 
