@@ -3,8 +3,8 @@ import { createGraph, schedule, startOutput, type Graph } from "../lib/audioGrap
 import { gapSeconds, nextAction, stepsAfterSource, type FollowStep } from "../lib/sequence";
 import type { PracticeSettings, Segment } from "../types";
 
-/** playing: source audio. clip: an extra clip (translation etc.). gap: silence for the user to speak. */
-type PlayerPhase = "idle" | "playing" | "clip" | "gap";
+/** loading: asked to play, but no sound yet. playing: source audio. clip: an extra clip (translation etc.). gap: silence for the user to speak. */
+type PlayerPhase = "idle" | "loading" | "playing" | "clip" | "gap";
 
 interface Options {
   segments: Segment[];
@@ -87,7 +87,10 @@ export function useSegmentPlayer(audioSrc: string | undefined, opts: Options) {
     audioRef.current = a;
     setReady(false);
     const onMeta = () => setReady(true);
-    const onErr = () => setError("Audio failed to load.");
+    const onErr = () => {
+      setError("Audio failed to load.");
+      setPhase("idle");
+    };
     a.addEventListener("loadedmetadata", onMeta);
     a.addEventListener("error", onErr);
     a.load();
@@ -293,6 +296,8 @@ export function useSegmentPlayer(audioSrc: string | undefined, opts: Options) {
     stateRef.current.index = i;
     setProgress(0);
     if (!keepPlays) setPlayCount(0);
+    // Going on from another phrase keeps the phase it had, as the sound follows at once.
+    setPhase((p) => (p === "idle" ? "loading" : p));
 
     const pad = settings.paddingMs / 1000;
     const start = Math.max(0, seg.start - pad);
@@ -301,6 +306,7 @@ export function useSegmentPlayer(audioSrc: string | undefined, opts: Options) {
     const token = ++startTokenRef.current;
 
     const begin = async () => {
+      if (startTokenRef.current !== token) return; // stopped or replaced while the file was loading
       try {
         await startGraph(a);
         if (startTokenRef.current !== token) return; // stopped or replaced while the output started
