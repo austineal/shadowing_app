@@ -17,9 +17,9 @@ import {
   saveAlignedTokens,
   saveEpisodeSettings,
   saveSegments,
+  savePosition,
   saveTranscript,
   setDeckLanguage,
-  updateEpisode,
   updateSegmentList,
   videoUrl,
 } from "../lib/episodes";
@@ -308,7 +308,7 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
   }, [segments.length, episode.lastSegmentIndex, player]);
 
   useAutosave(player.index, 1500, (index) => {
-    if (index !== (episode.lastSegmentIndex ?? 0)) void updateEpisode(uid, episode.id, { lastSegmentIndex: index }).catch(() => undefined);
+    if (index !== (episode.lastSegmentIndex ?? 0)) void savePosition(uid, episode.id, index).catch(() => undefined);
   });
 
   // Changes apply to this episode and become the defaults for new ones.

@@ -110,6 +110,12 @@ export async function updateEpisode(uid: string, episodeId: string, patch: Parti
   await applied(updateDoc(episodeDoc(uid, episodeId), { ...patch, updatedAt: serverTimestamp() }));
 }
 
+/** Saves the phrase the learner is on, and that they practised just now. */
+export async function savePosition(uid: string, episodeId: string, index: number): Promise<void> {
+  const now = serverTimestamp();
+  await applied(updateDoc(episodeDoc(uid, episodeId), { lastSegmentIndex: index, practicedAt: now, updatedAt: now }));
+}
+
 export async function saveEpisodeSettings(uid: string, episodeId: string, settings: PracticeSettings): Promise<void> {
   await updateDoc(episodeDoc(uid, episodeId), { settings });
 }

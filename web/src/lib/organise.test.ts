@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildLibraryTree, episodeLanguage, feedStats, importedLookup, pubTime, searchEpisodes, type LibraryNode } from "./organise";
+import { buildLibraryTree, episodeLanguage, feedStats, importedLookup, pubTime, recentEpisodes, searchEpisodes, type LibraryNode } from "./organise";
 import type { Episode, Folder } from "../types";
 
 function ep(id: string, extra: Partial<Episode> = {}): Episode {
@@ -26,6 +26,21 @@ const episodes = [
 function shape(nodes: LibraryNode[]): unknown {
   return nodes.map((n) => [`${n.label} (${n.count})`, n.episodes.map((e) => e.id), shape(n.children)]);
 }
+
+it("lists the episodes practised most recently, leaving out unopened, archived and unready ones", () => {
+  const at = (ms: number) => ({ toMillis: () => ms }) as Episode["updatedAt"];
+  const list = [
+    ep("renamed, never practised", { updatedAt: at(99) }),
+    ep("old, partway", { updatedAt: at(10), lastSegmentIndex: 4 }),
+    ep("practised, then renamed", { practicedAt: at(5), updatedAt: at(90), lastSegmentIndex: 4 }),
+    ep("archived", { practicedAt: at(80), archived: true }),
+    ep("transcribing", { practicedAt: at(80), status: "transcribing" }),
+    ep("recent", { practicedAt: at(20) }),
+    ep("saving", { practicedAt: null }),
+  ];
+  expect(recentEpisodes(list, 9).map((e) => e.id)).toEqual(["saving", "recent", "old, partway", "practised, then renamed"]);
+  expect(recentEpisodes(list, 2)).toHaveLength(2);
+});
 
 describe("buildLibraryTree", () => {
   it("nests folders and podcasts under languages and places each episode once", () => {

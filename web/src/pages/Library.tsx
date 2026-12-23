@@ -11,7 +11,7 @@ import { signOut } from "../hooks/useAuth";
 import { coverageByEpisode, formatCoverage, type Coverage } from "../lib/drill/coverage";
 import { deleteEpisode, updateEpisode } from "../lib/episodes";
 import { createFolder, deleteFolder, refreshStaleSubscriptions, renameFolder } from "../lib/library";
-import { buildLibraryTree, episodeLanguage, searchEpisodes, type LibraryNode } from "../lib/organise";
+import { buildLibraryTree, episodeLanguage, recentEpisodes, searchEpisodes, type LibraryNode } from "../lib/organise";
 import { formatBytes, formatDate, formatDuration } from "../lib/format";
 import { languageLabel } from "../lib/languages";
 import { isSaved, savedAudioUrls, storageUsage, useOnline } from "../lib/offline";
@@ -146,6 +146,7 @@ export default function Library({ uid }: { uid: string }) {
     () => (query?.trim() && episodes && folders ? searchEpisodes(episodes, folders, query) : undefined),
     [episodes, folders, query],
   );
+  const recent = useMemo(() => recentEpisodes(episodes ?? [], 5), [episodes]);
   const coverage = useMemo(() => coverageByEpisode(episodes ?? [], drills ?? []), [episodes, drills]);
   const { open, toggle, expand } = useExpanded(tree?.map((n) => n.id) ?? []);
   const subByFeed = useMemo(() => new Map(subscriptions?.map((s) => [s.feedUrl, s.id])), [subscriptions]);
@@ -221,6 +222,7 @@ export default function Library({ uid }: { uid: string }) {
         <SearchResults found={found} query={query ?? ""} placeOf={placeOf} ctx={ctx} />
       ) : (
         <>
+          {recent.length > 0 && <ContinueStrip episodes={recent} />}
           {subscriptions && subscriptions.length > 0 && <PodcastStrip subscriptions={subscriptions} />}
 
           {tree === undefined && (
@@ -580,9 +582,34 @@ function EpisodeEditor({
   );
 }
 
-function PodcastStrip({ subscriptions }: { subscriptions: Subscription[] }) {
+/** The episodes practised most recently, in a row that scrolls sideways. */
+function ContinueStrip({ episodes }: { episodes: Episode[] }) {
   return (
-    <div className="podcasts">
+    <section aria-label="Continue">
+      <h2 className="strip-title">Continue</h2>
+      <div className="continue">
+        {episodes.map((ep) => (
+          <Link key={ep.id} to={`/episode/${ep.id}`} className="continue-card" title={ep.title}>
+            <span className="name">{ep.title}</span>
+            <span className="small muted">{ep.feedTitle || languageLabel(episodeLanguage(ep))}</span>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** How far along the podcast row was, so coming back from a podcast finds it in view. */
+let podcastScroll = 0;
+
+/** The podcasts subscribed to: one row that scrolls sideways on a phone, a grid on wider screens. */
+function PodcastStrip({ subscriptions }: { subscriptions: Subscription[] }) {
+  const row = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    row.current!.scrollLeft = podcastScroll;
+  }, []);
+  return (
+    <div className="podcasts" ref={row} onScroll={(e) => (podcastScroll = e.currentTarget.scrollLeft)}>
       {subscriptions.map((s) => (
         <Link key={s.id} to={`/podcast/${s.id}`} className="podcast-tile" title={s.checkError ?? s.title}>
           {s.image ? <img src={s.image} alt="" loading="lazy" /> : <span className="art-fallback">🎙</span>}
