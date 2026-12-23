@@ -145,7 +145,9 @@ export async function ask<T>(c: Call): Promise<T> {
     throw new Error(`The AI declined (${message.stop_details?.category ?? "no category"}).`);
   }
   if (message.stop_reason === "max_tokens") throw new Error("The AI reply was cut off at the token limit.");
-  const text = message.content.find((b) => b.type === "text")?.text;
+  // Anything but a normal finish (such as "schema_enforcement_failed") can leave the JSON cut short.
+  if (message.stop_reason !== "end_turn") throw new Error(`The AI reply was incomplete (${message.stop_reason}). Please try again.`);
+  const text = message.content.filter((b) => b.type === "text").at(-1)?.text;
   if (!text) throw new Error("The AI returned no text.");
   return JSON.parse(text) as T;
 }
