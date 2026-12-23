@@ -1,8 +1,8 @@
 # Shadowing
 
-A single-user progressive web app for practising **shadowing**: listening to a
-podcast phrase by phrase and repeating each phrase aloud. Runs in the browser on
-desktop and installs to the Android home screen from Chrome.
+A progressive web app for practising **shadowing**: listening to a podcast phrase by
+phrase and repeating each phrase aloud. Only the people on its allow-list can use it.
+Runs in the browser on desktop and installs to the Android home screen from Chrome.
 
 - Import audio or video by uploading a file or picking an episode from a podcast RSS feed.
   A video's audio track is extracted into the episode's audio, which is transcribed, drilled
@@ -17,7 +17,7 @@ desktop and installs to the Android home screen from Chrome.
 - The transcript is cut into phrases (sentence punctuation, pauses, configurable
   maximum length). Play each phrase, repeat it, loop it, or auto-advance with a
   pause sized to the phrase for you to speak in.
-- Split and merge phrases by hand. Position, settings and edits are saved.
+- Split and merge phrases by hand (⚙, then *Edit phrases*). Position, settings and edits are saved.
 - The library groups episodes by language, then folder or podcast. Long groups show ten
   episodes at a time, the search button finds episodes by title, podcast, folder or
   language, and coming back from an episode returns to the same place in the list.
@@ -138,11 +138,10 @@ unaffected.
   and last phrases, or tap **Suggest excerpts**: Claude (`suggestExcerpts`) splits the
   episode into self-contained sections rated for speaking practice, each about two
   weeks of new material long at that language's pace. The pace is estimated from the
-  schedule until there are two weeks of sessions, then measured from them. Choosing an
-  excerpt queues translations for just that stretch (`prepareDrillStudy`), without
-  turning study mode on for the whole episode, and has Claude (`planDrillPassages`)
-  split it into titled passages of about 40 seconds at natural breaks. Until that
-  arrives, passages are cut at pauses and sentence ends. When every excerpt in a
+  schedule until there are two weeks of sessions, then measured from them. The
+  episode needs study mode on, as its translations are the English cues. Once an
+  excerpt is chosen, Claude (`planDrillPassages`) splits it into titled passages of
+  about 40 seconds at natural breaks. Until that arrives, passages are cut at pauses and sentence ends. When every excerpt in a
   language is learned, the library links to the next suggestion in the same episode.
 - **Sessions.** Each language has its own schedule (**Drill schedules** in the
   library): how often it comes up (up to three times a day, down to weekly), how long
@@ -216,9 +215,12 @@ are at `users/{uid}/episodes/{id}/data/excerpts`.
 ```bash
 npm install --prefix web && npm install --prefix functions
 npm run dev          # Vite dev server on http://localhost:5173 (talks to the live Firebase project)
-npm test             # unit tests (segmenter, aligner, player steps, drill scheduling)
+npm test             # unit tests for web and functions
 npm run typecheck
 ```
+
+GitHub runs the lint, tests and builds on every pull request and on `main`
+(`.github/workflows/checks.yml`).
 
 Function parameters can be changed at deploy time or in `functions/.env`:
 `SCRIBE_MODEL_ID` (default `scribe_v2`) and `CLAUDE_MODEL_ID`.
@@ -227,6 +229,6 @@ Function parameters can be changed at deploy time or in `functions/.env`:
 
 Language codes sent to ElevenLabs live in `web/src/lib/languages.ts`. Japanese
 and Chinese are marked `charBased`, which switches transcript alignment and
-phrase merging to character mode. Norwegian offers Bokmål (`no`) and Nynorsk
-(`nn`); if ElevenLabs rejects a code, the episode shows an error with the API
-message and *Retry transcription* re-runs it after you change the entry.
+phrase merging to character mode. Bokmål and Nynorsk are both filed under
+Norwegian (`no`). An episode's language can be changed under ⚙, which transcribes
+it again.

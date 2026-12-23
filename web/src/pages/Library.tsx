@@ -521,7 +521,21 @@ function EpisodeEditor({
   const [title, setTitle] = useState(ep.title);
   const [folderId, setFolderId] = useState(folders.some((f) => f.id === ep.folderId) ? ep.folderId! : "");
   const [error, setError] = useState<string>();
+  const [deleting, setDeleting] = useState(false);
   const online = useOnline();
+
+  const remove = async () => {
+    if (!confirm(`Delete "${ep.title}"? This removes the audio and transcript.`)) return;
+    setDeleting(true);
+    setError(undefined);
+    try {
+      await deleteEpisode(uid, ep);
+    } catch (e) {
+      setError(`Not fully deleted, so try again: ${e instanceof Error ? e.message : String(e)}`);
+      setDeleting(false);
+    }
+    onStorageChange();
+  };
 
   const save = async () => {
     const patch: Partial<Episode> = {};
@@ -567,15 +581,11 @@ function EpisodeEditor({
         <button
           className="btn ghost small danger"
           // Deleting removes files from the server, which can't be queued up for later.
-          disabled={!online}
+          disabled={!online || deleting}
           title={online ? undefined : "Deleting needs a connection"}
-          onClick={() => {
-            if (confirm(`Delete "${ep.title}"? This removes the audio and transcript.`)) {
-              void deleteEpisode(uid, ep).then(onStorageChange);
-            }
-          }}
+          onClick={() => void remove()}
         >
-          Delete
+          {deleting ? "Deleting…" : "Delete"}
         </button>
       </div>
     </div>
