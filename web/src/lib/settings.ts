@@ -23,9 +23,11 @@ export function episodeSettings(saved: Partial<PracticeSettings> | undefined): P
   return { ...loadDefaultSettings(), ...currentFields(saved) };
 }
 
-export function saveDefaultSettings(s: PracticeSettings): void {
+/** Makes the settings that differ between `before` and `after` the defaults, leaving the other defaults alone. */
+export function saveChangedDefaults(before: PracticeSettings, after: PracticeSettings): void {
+  const changed = Object.fromEntries(Object.entries(after).filter(([k, v]) => v !== before[k as keyof PracticeSettings]));
   try {
-    localStorage.setItem(KEY, JSON.stringify(s));
+    localStorage.setItem(KEY, JSON.stringify({ ...loadDefaultSettings(), ...changed }));
   } catch {
     /* ignore */
   }

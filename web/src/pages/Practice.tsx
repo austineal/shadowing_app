@@ -2,6 +2,7 @@ import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, useS
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useEpisode, useSegmentsDoc } from "../hooks/useEpisode";
 import { useDrills, useExcerptSuggestions, useNow } from "../hooks/useDrills";
+import { useAutosave } from "../hooks/useAutosave";
 import { useSegmentPlayer } from "../hooks/useSegmentPlayer";
 import { useStudy, type Study } from "../hooks/useStudy";
 import { alignTranscript } from "../lib/align";
@@ -16,6 +17,7 @@ import {
   saveEpisodeSettings,
   saveSegments,
   saveTranscript,
+  setDeckLanguage,
   updateEpisode,
   updateSegmentList,
   videoUrl,
@@ -23,13 +25,14 @@ import {
 import { formatTime } from "../lib/format";
 import { isCharBased, languageLabel, normalizeLanguageCode } from "../lib/languages";
 import { mergeSegments, segmentTokens, splitSegment } from "../lib/segmenter";
-import { episodeSettings, loadDefaultSettings, saveDefaultSettings } from "../lib/settings";
+import { episodeSettings, loadDefaultSettings, saveChangedDefaults } from "../lib/settings";
 import { useOnline } from "../lib/offline";
 import { ExcerptPicker } from "../components/ExcerptPicker";
 import { DeckDrill } from "../components/DeckDrill";
 import { DrillNeedsStudy } from "../components/DrillNeedsStudy";
 import { buildDeck } from "../lib/deck";
 import { ExcerptSuggestionsSheet } from "../components/ExcerptSuggestions";
+import { LanguageSelect } from "../components/LanguageSelect";
 import { OfflineButton } from "../components/OfflineButton";
 import { Info } from "../components/Info";
 import { PassageLabel } from "../components/PassageMap";
@@ -240,6 +243,8 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
   const [tokens, setTokens] = useState<TimedToken[] | null>(null);
   const [busy, setBusy] = useState<string>();
   const [notice, setNotice] = useState<string>();
+  /** What went wrong with an action in the settings sheet, which covers `notice`. */
+  const [sheetError, setSheetError] = useState<string>();
 
   const online = useOnline();
   useEffect(() => {
@@ -303,24 +308,15 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
     if (i > 0) player.select(i);
   }, [segments.length, episode.lastSegmentIndex, player]);
 
-  // Persist position (debounced).
-  useEffect(() => {
-    const t = window.setTimeout(() => {
-      if (player.index !== (episode.lastSegmentIndex ?? 0)) {
-        void updateEpisode(uid, episode.id, { lastSegmentIndex: player.index });
-      }
-    }, 1500);
-    return () => window.clearTimeout(t);
-  }, [player.index, uid, episode.id, episode.lastSegmentIndex]);
+  useAutosave(player.index, 1500, (index) => {
+    if (index !== (episode.lastSegmentIndex ?? 0)) void updateEpisode(uid, episode.id, { lastSegmentIndex: index }).catch(() => undefined);
+  });
 
-  // Persist settings (debounced) both globally and on the episode.
-  useEffect(() => {
-    const t = window.setTimeout(() => {
-      saveDefaultSettings(settings);
-      void saveEpisodeSettings(uid, episode.id, settings);
-    }, 800);
-    return () => window.clearTimeout(t);
-  }, [settings, uid, episode.id]);
+  // Changes apply to this episode and become the defaults for new ones.
+  useAutosave(settings, 800, (next, before) => {
+    saveChangedDefaults(before, next);
+    void saveEpisodeSettings(uid, episode.id, next).catch(() => undefined);
+  });
 
   // Keep the current phrase in view.
   const listRef = useRef<HTMLDivElement>(null);
@@ -385,13 +381,17 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
   const onRegenerate = async (maxPhraseSec: number) => {
     if (!confirm("Rebuild all phrases? Manual splits and merges will be lost.")) return;
     setBusy("regen");
+    setSheetError(undefined);
     try {
       const t = await ensureTokens();
       const next = segmentTokens(t, { maxPhraseSec, minPhraseSec: settings.minPhraseSec });
       await saveSegments(uid, episode.id, { ...segDoc, segments: next, maxPhraseSec });
+      setSettings((s) => ({ ...s, maxPhraseSec }));
       player.select(0);
       setShowSettings(false);
       refreshStudy();
+    } catch (e) {
+      setSheetError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(undefined);
     }
@@ -399,6 +399,7 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
 
   const onAttachTranscript = async (text: string) => {
     setBusy("transcript");
+    setSheetError(undefined);
     try {
       await saveTranscript(uid, episode.id, text);
       await generateSegments(uid, { ...episode, transcriptPath: `users/${uid}/episodes/${episode.id}/transcript.txt` }, settings);
@@ -407,7 +408,31 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
       setShowSettings(false);
       refreshStudy();
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : String(e));
+      setSheetError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(undefined);
+    }
+  };
+
+  const onChangeLanguage = async (next: string) => {
+    const label = languageLabel(next);
+    if (
+      !confirm(
+        isDeck
+          ? `Change this deck's language to ${label}? It leaves its folder, and study mode is turned off.`
+          : `Transcribe this episode again as ${label}? Its phrases are rebuilt, so splits and merges are lost. It leaves its folder, and study mode is turned off.`,
+      )
+    )
+      return;
+    player.stop();
+    setBusy("language");
+    setSheetError(undefined);
+    try {
+      // Transcribing takes over the screen as soon as the server starts on it.
+      if (isDeck) await setDeckLanguage(uid, episode.id, next);
+      else await retranscribe(episode.id, next);
+    } catch (e) {
+      setSheetError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(undefined);
     }
@@ -516,7 +541,10 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
             {editing ? "Done" : "Edit"}
           </button>
         )}
-        <button className="btn ghost icon" aria-label="Settings" onClick={() => setShowSettings(true)}>
+        <button className="btn ghost icon" aria-label="Settings" onClick={() => {
+            setSheetError(undefined);
+            setShowSettings(true);
+          }}>
           ⚙
         </button>
       </header>
@@ -761,10 +789,12 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
           drilled={episodeDrills.length > 0}
           modeLabel={modeLabel}
           busy={busy}
+          error={sheetError}
           onChange={setSettings}
           onClose={() => setShowSettings(false)}
           onRegenerate={onRegenerate}
           onAttachTranscript={onAttachTranscript}
+          onChangeLanguage={onChangeLanguage}
         />
       )}
     </div>
@@ -849,16 +879,20 @@ function SettingsSheet(props: {
   drilled: boolean;
   modeLabel: string;
   busy?: string;
+  error?: string;
   onChange: (s: PracticeSettings) => void;
   onClose: () => void;
   onRegenerate: (maxPhraseSec: number) => void;
   onAttachTranscript: (text: string) => void;
+  onChangeLanguage: (language: string) => void;
 }) {
   const { settings, onChange } = props;
   const repeats = clampRepeats(settings.repeats);
   const [maxPhrase, setMaxPhrase] = useState(props.segDoc.maxPhraseSec);
   const [transcript, setTranscript] = useState("");
   const [showTranscript, setShowTranscript] = useState(false);
+  const [language, setLanguage] = useState(props.language);
+  const online = useOnline();
   const set = (patch: Partial<PracticeSettings>) => onChange({ ...settings, ...patch });
 
   return (
@@ -911,10 +945,7 @@ function SettingsSheet(props: {
                 <button
                   className="btn small"
                   disabled={props.busy !== undefined}
-                  onClick={() => {
-                    onChange({ ...settings, maxPhraseSec: maxPhrase });
-                    props.onRegenerate(maxPhrase);
-                  }}
+                  onClick={() => props.onRegenerate(maxPhrase)}
                 >
                   {props.busy === "regen" ? "Rebuilding…" : "Rebuild phrases"}
                 </button>
@@ -945,6 +976,32 @@ function SettingsSheet(props: {
               </div>
             )}
           </>
+        )}
+
+        <hr />
+        <div className="row" style={{ justifyContent: "space-between" }}>
+          <span>
+            Language
+            {props.drilled && <Info>Remove this {props.episode.kind === "deck" ? "deck" : "episode"}'s drills before changing its language.</Info>}
+          </span>
+          <div style={{ maxWidth: "62%" }}>
+            <LanguageSelect value={language} onChange={setLanguage} disabled={props.drilled || props.busy !== undefined} />
+          </div>
+        </div>
+        {language !== props.language && language !== "auto" && (
+          <button
+            className="btn primary small"
+            style={{ marginTop: 8 }}
+            disabled={!online || props.busy !== undefined}
+            onClick={() => props.onChangeLanguage(language)}
+          >
+            {props.busy === "language" ? "Changing…" : props.episode.kind === "deck" ? "Change language" : `Transcribe again as ${languageLabel(language)}`}
+          </button>
+        )}
+        {props.error && (
+          <p className="small error" role="alert" style={{ marginTop: 8 }}>
+            {props.error}
+          </p>
         )}
 
         <hr />

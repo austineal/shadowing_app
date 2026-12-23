@@ -152,8 +152,8 @@ export function useSegmentPlayer(audioSrc: string | undefined, opts: Options) {
   }, []);
 
   /**
-   * Bumped by every start and stop, so a start overtaken while the output was starting (which
-   * takes a moment the first time; see startOutput) doesn't go on to play.
+   * Bumped by every start and stop, so a start overtaken while the output or the audio was starting
+   * (which takes a moment; see startOutput) doesn't go on to play.
    */
   const startTokenRef = useRef(0);
 
@@ -312,11 +312,13 @@ export function useSegmentPlayer(audioSrc: string | undefined, opts: Options) {
         a.currentTime = start;
         await a.play();
       } catch (e) {
+        if (startTokenRef.current !== token || audioRef.current !== a) return; // interrupted on purpose
         setPhase("idle");
         setError(e instanceof Error ? e.message : String(e));
         return;
       }
-      if (audioRef.current !== a) return; // element replaced while starting
+      // Stopped, or another phrase started, before the sound did: timing this phrase's end now would cut that one off.
+      if (startTokenRef.current !== token || audioRef.current !== a) return;
       setError(undefined);
       setPhase("playing");
 

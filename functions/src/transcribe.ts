@@ -160,7 +160,10 @@ export const transcribeOnUpload = onObjectFinalized(
   },
 );
 
-/** Manual retry from the client, e.g. after an API error. Runs synchronously. */
+/**
+ * Manual retry from the client, e.g. after an API error, or (with `language`) a change of the
+ * episode's language. Runs synchronously.
+ */
 export const retranscribeEpisode = onCall(
   {
     region: REGION,
@@ -175,6 +178,10 @@ export const retranscribeEpisode = onCall(
     if (typeof episodeId !== "string" || !episodeId) {
       throw new HttpsError("invalid-argument", "episodeId is required.");
     }
+    const language = (req.data as { language?: unknown }).language;
+    if (language !== undefined && (typeof language !== "string" || !/^[a-z]{2,3}$/.test(language))) {
+      throw new HttpsError("invalid-argument", "language must be a language code.");
+    }
     const ref = db.doc(`users/${uid}/episodes/${episodeId}`);
     const snap = await ref.get();
     if (!snap.exists) throw new HttpsError("not-found", "Episode not found.");
@@ -185,8 +192,18 @@ export const retranscribeEpisode = onCall(
     if (data.status === "transcribing" && !claimIsStale(data.updatedAt)) {
       throw new HttpsError("failed-precondition", "Transcription already in progress.");
     }
-    // Allow re-running even from 'ready' so a language change can be applied.
-    await ref.update({ status: "uploaded", updatedAt: FieldValue.serverTimestamp() });
+    const batch = db.batch();
+    batch.update(ref, { status: "uploaded", updatedAt: FieldValue.serverTimestamp() });
+    if (language !== undefined) {
+      const drills = await db.collection(`users/${uid}/drills`).where("episodeId", "==", episodeId).limit(1).get();
+      if (!drills.empty) throw new HttpsError("failed-precondition", "Remove this episode's drills before changing its language.");
+      // Everything made from the old transcript goes; the app rebuilds the phrases when the episode
+      // is next opened. Folders belong to a language, so it leaves its folder too.
+      batch.update(ref, { language, folderId: null, lastSegmentIndex: 0, "study.enabled": false });
+      batch.delete(ref.collection("data").doc("segments"));
+      batch.delete(ref.collection("data").doc("excerpts"));
+    }
+    await batch.commit();
     await runTranscription(uid, episodeId);
     const after = await ref.get();
     return { status: after.get("status"), error: after.get("error") ?? null };
