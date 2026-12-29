@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { check, formatStats, hint, splitSentences, toBlanks, typeInto, wordScore, writingStats } from "./blanks";
+import { check, formatStats, hint, savedAnswers, savedHints, splitSentences, toBlanks, typeInto, wordScore, writingStats } from "./blanks";
 
 const words = (s: string, lang: string) => toBlanks(s, lang).map((b) => b.word);
 
@@ -12,6 +12,23 @@ describe("blanks", () => {
     for (const [s, l] of [["« Bonjour ! » dit-il — l’été…", "fr"], ["「はい」と言った。", "ja"]]) {
       expect(toBlanks(s, l).map((b) => b.before + b.word + b.after).join("")).toBe(s);
     }
+  });
+
+  it("keeps Japanese words whole, with their endings", () => {
+    const split = (s: string) => words(s, "ja").join(" ");
+    expect(split("このメロンはアメリカ一の大きさです。")).toBe("この メロン は アメリカ 一 の 大きさ です");
+    expect(split("レモン、一つ下さい。")).toBe("レモン 一つ 下さい");
+    expect(split("もう食べてしまったから、お腹が空いていません。")).toBe("もう 食べて しまった から お腹 が 空いていません");
+    expect(split("日本人の先生に手紙を書いてもらいました。")).toBe("日本人 の 先生 に 手紙 を 書いて もらいました");
+    expect(split("子供が公園で遊んでいた。")).toBe("子供 が 公園 で 遊んでいた");
+  });
+
+  it("fits what was saved for the browser's Japanese words to whole ones", () => {
+    const s = "レモン、一つ下さい。"; // was レモン 一つ 下 さい
+    expect(savedAnswers(["レモン", "", "下", "さい"], s, "ja")).toEqual(["レモン", "", "下さい"]);
+    expect(savedHints([0, 1, 1, 2], s, "ja")).toEqual([0, 1, 3]);
+    expect(savedAnswers(["レモン", "", "下さい"], s, "ja")).toEqual(["レモン", "", "下さい"]);
+    expect(savedAnswers([], s, "ja")).toEqual([]);
   });
 
   it("marks what's typed so far", () => {

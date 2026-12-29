@@ -29,7 +29,7 @@ import {
   uploadString,
 } from "firebase/storage";
 import { httpsCallable } from "firebase/functions";
-import { splitSentences, toBlanks, writingStats } from "./blanks";
+import { savedAnswers, savedHints, splitSentences, toBlanks, writingStats } from "./blanks";
 import { episodeLanguage } from "./organise";
 import { auth, db, functions, storage } from "../firebase";
 import {
@@ -242,11 +242,12 @@ export async function createWriting(
 export async function fillWritingStats(uid: string, episode: Episode): Promise<void> {
   const doc = await getSegmentsOnce(uid, episode.id);
   if (!doc) return;
+  const language = episodeLanguage(episode);
   const stats = writingStats(
     doc.segments.map((s) => ({
-      blanks: toBlanks(s.text, episodeLanguage(episode)),
-      answers: episode.writing?.[s.id],
-      hints: episode.writingHints?.[s.id],
+      blanks: toBlanks(s.text, language),
+      answers: savedAnswers(episode.writing?.[s.id] ?? [], s.text, language),
+      hints: savedHints(episode.writingHints?.[s.id] ?? [], s.text, language),
     })),
   );
   await updateEpisode(uid, episode.id, { writingStats: stats });
