@@ -28,7 +28,7 @@ import {
   uploadString,
 } from "firebase/storage";
 import { httpsCallable } from "firebase/functions";
-import { splitSentences } from "./blanks";
+import { splitSentences, toBlanks, writingStats } from "./blanks";
 import { auth, db, functions, storage } from "../firebase";
 import {
   cacheAudio,
@@ -220,6 +220,20 @@ export async function createWriting(
   batch.set(segmentsDoc(uid, episodeRef.id), { segments, source: "transcript", tokensPath: "", maxPhraseSec: 0, updatedAt: serverTimestamp() });
   await applied(batch.commit());
   return episodeRef.id;
+}
+
+/** Works out a writing text's progress and score, for the library to show when it has none saved: a new text, or one from before they were. */
+export async function fillWritingStats(uid: string, episode: Episode): Promise<void> {
+  const doc = await getSegmentsOnce(uid, episode.id);
+  if (!doc) return;
+  const stats = writingStats(
+    doc.segments.map((s) => ({
+      blanks: toBlanks(s.text, episode.language),
+      answers: episode.writing?.[s.id],
+      hints: episode.writingHints?.[s.id],
+    })),
+  );
+  await updateEpisode(uid, episode.id, { writingStats: stats });
 }
 
 /** Attaches (or replaces) a user transcript for an existing episode. */
