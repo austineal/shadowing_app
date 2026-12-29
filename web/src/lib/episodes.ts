@@ -1,6 +1,7 @@
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -29,6 +30,7 @@ import {
 } from "firebase/storage";
 import { httpsCallable } from "firebase/functions";
 import { splitSentences, toBlanks, writingStats } from "./blanks";
+import { episodeLanguage } from "./organise";
 import { auth, db, functions, storage } from "../firebase";
 import {
   cacheAudio,
@@ -100,12 +102,21 @@ async function applied(write: Promise<void>): Promise<void> {
   await Promise.race([write, new Promise<void>((resolve) => setTimeout(resolve, wait))]);
 }
 
+/** Saves a new set of phrases. What was written belonged to the old ones, so it goes. */
 export async function saveSegments(uid: string, episodeId: string, data: Omit<SegmentsDoc, "updatedAt">): Promise<void> {
-  await applied(setDoc(segmentsDoc(uid, episodeId), { ...data, updatedAt: serverTimestamp() }));
+  const batch = writeBatch(db);
+  batch.set(segmentsDoc(uid, episodeId), { ...data, updatedAt: serverTimestamp() });
+  const gone = deleteField();
+  batch.update(episodeDoc(uid, episodeId), { writing: gone, writingHints: gone, writingIndex: gone, writingStats: gone });
+  await applied(batch.commit());
 }
 
+/** Saves the phrases after a split or merge. The library works the writing score out again. */
 export async function updateSegmentList(uid: string, episodeId: string, segments: Segment[]): Promise<void> {
-  await applied(updateDoc(segmentsDoc(uid, episodeId), { segments, updatedAt: serverTimestamp() }));
+  const batch = writeBatch(db);
+  batch.update(segmentsDoc(uid, episodeId), { segments, updatedAt: serverTimestamp() });
+  batch.update(episodeDoc(uid, episodeId), { writingStats: deleteField() });
+  await applied(batch.commit());
 }
 
 export async function updateEpisode(uid: string, episodeId: string, patch: Partial<Episode> & Record<string, unknown>): Promise<void> {
@@ -113,9 +124,14 @@ export async function updateEpisode(uid: string, episodeId: string, patch: Parti
 }
 
 /** Saves the phrase the learner is on, and that they practised just now. */
-export async function savePosition(uid: string, episodeId: string, index: number): Promise<void> {
+export async function savePosition(
+  uid: string,
+  episodeId: string,
+  index: number,
+  field: "lastSegmentIndex" | "writingIndex" = "lastSegmentIndex",
+): Promise<void> {
   const now = serverTimestamp();
-  await applied(updateDoc(episodeDoc(uid, episodeId), { lastSegmentIndex: index, practicedAt: now, updatedAt: now }));
+  await applied(updateDoc(episodeDoc(uid, episodeId), { [field]: index, practicedAt: now, updatedAt: now }));
 }
 
 export async function saveEpisodeSettings(uid: string, episodeId: string, settings: PracticeSettings): Promise<void> {
@@ -222,13 +238,13 @@ export async function createWriting(
   return episodeRef.id;
 }
 
-/** Works out a writing text's progress and score, for the library to show when it has none saved: a new text, or one from before they were. */
+/** Works out the progress and score of an episode's writing, for the library to show when none are saved: before any is written, or after its phrases change. */
 export async function fillWritingStats(uid: string, episode: Episode): Promise<void> {
   const doc = await getSegmentsOnce(uid, episode.id);
   if (!doc) return;
   const stats = writingStats(
     doc.segments.map((s) => ({
-      blanks: toBlanks(s.text, episode.language),
+      blanks: toBlanks(s.text, episodeLanguage(episode)),
       answers: episode.writing?.[s.id],
       hints: episode.writingHints?.[s.id],
     })),

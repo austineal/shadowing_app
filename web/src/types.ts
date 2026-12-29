@@ -15,10 +15,14 @@ export interface Episode {
   /** "deck": a deck of audio flashcards joined into one audio file, a card per segment (see buildDeck). */
   /** "writing": a text without audio, a sentence per segment, written back from its English (see createWriting). */
   kind?: "deck" | "writing";
-  /** What the learner has typed for each word, by segment id (kind "writing"). */
+  /** Writing is turned on for an episode or deck with audio. A text of kind "writing" always has it. */
+  writingOn?: boolean;
+  /** What the learner has typed for each word, by segment id. */
   writing?: Record<string, string[]>;
   /** Hints taken for each word, by segment id. */
   writingHints?: Record<string, number[]>;
+  /** The phrase being written, where there's audio: lastSegmentIndex is then the one being listened to. */
+  writingIndex?: number;
   /** Progress and score, for the library, which doesn't load the text. */
   writingStats?: WritingStats;
   cardCount?: number;

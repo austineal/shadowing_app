@@ -8,7 +8,7 @@ import { useEpisodes } from "../hooks/useEpisode";
 import { LanguageSelect } from "../components/LanguageSelect";
 import { Info } from "../components/Info";
 import { useFolders, useSubscriptions } from "../hooks/useLibrary";
-import { fetchFeed, importFeedEpisode, createWriting, importText, uploadEpisode, type FeedEpisode, type FeedResult } from "../lib/episodes";
+import { fetchFeed, importFeedEpisode, createWriting, importText, updateEpisode, uploadEpisode, type FeedEpisode, type FeedResult } from "../lib/episodes";
 import { subscribe } from "../lib/library";
 import { ROLE_LABEL, guessColumns, hasHeader, parseCsv, readCards, uploadDeck, type Columns, type Role } from "../lib/deck";
 import { formatDuration, titleFromFilename } from "../lib/format";
@@ -177,7 +177,7 @@ function UploadForm({ uid, language, folderId }: { uid: string; language: string
 const MAX_TEXT_CHARS = 20_000;
 const TTS_LANGUAGES = new Set(["no", "fr", "cy", "ja"]);
 
-/** Text with no recording: ElevenLabs reads it aloud, then it's practised like any episode. */
+/** Text with no recording: read aloud by ElevenLabs and practised like any episode, written back, or both. */
 function TextForm({
   uid,
   language,
@@ -192,13 +192,14 @@ function TextForm({
   initialTitle: string;
 }) {
   const nav = useNavigate();
-  const [use, setUse] = useState<"listen" | "write">("listen");
+  const [use, setUse] = useState<"listen" | "write" | "both">("listen");
   const [text, setText] = useState(initialText);
   const [title, setTitle] = useState(initialTitle);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const fileRef = useRef<HTMLInputElement>(null);
   const tooLong = text.trim().length > MAX_TEXT_CHARS;
+  /** For writing alone, so no audio is made. */
   const writing = use === "write";
   const available = writing ? language !== "auto" : TTS_LANGUAGES.has(language);
 
@@ -208,6 +209,8 @@ function TextForm({
     try {
       const params = { text, title: title.trim() || text.trim().split("\n")[0].slice(0, 60), language, folderId };
       const id = await (writing ? createWriting(uid, params) : importText(params));
+      // The episode exists by now, and writing can also be turned on in its settings.
+      if (use === "both") await updateEpisode(uid, id, { writingOn: true }).catch((e: unknown) => console.error("Turning on writing failed", e));
       nav(`/episode/${id}`, { replace: true });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -222,6 +225,7 @@ function TextForm({
         <select id="text-use" className="input" value={use} onChange={(e) => setUse(e.target.value as typeof use)}>
           <option value="listen">Listening and speaking</option>
           <option value="write">Writing</option>
+          <option value="both">Both</option>
         </select>
       </div>
       <div className="field">
@@ -231,7 +235,7 @@ function TextForm({
             <Info>
               {writing
                 ? "Study the text with its translation and notes, then write it back from the English, a word at a time."
-                : "The text is read aloud by an AI voice, then practised like any other episode."}
+                : `The text is read aloud by an AI voice, then practised like any other episode.${use === "both" ? " You can also write it back from its English, a phrase at a time." : ""}`}
             </Info>
           </label>
           <span className="spacer" />
@@ -263,7 +267,8 @@ function TextForm({
       {language === "auto" && <p className="small muted">Choose the text's language first.</p>}
       {!writing && !available && language !== "auto" && (
         <p className="small muted">
-          Text import isn't available for {languageLabel(language)} yet. Available for {[...TTS_LANGUAGES].map(languageLabel).join(", ")}.
+          Text can't be read aloud in {languageLabel(language)} yet, only in {[...TTS_LANGUAGES].map(languageLabel).join(", ")}. You can still
+          import it for writing.
         </p>
       )}
       {busy && !writing && <p className="small muted">Creating the audio… this can take a minute or two for long texts.</p>}
