@@ -238,8 +238,16 @@ export function writingStats(
   return { written, total, score: written ? sum / written : 0 };
 }
 
-/** "12 of 48 words · Score 86%". Rounded down, so only a perfect text says 100%. */
+/** Rounded down, so only a perfect score says 100%. */
+const percent = (score: number) => Math.floor(score * 100 + 1e-6);
+
+/** "75%" for a phrase that has lost marks on the words written so far, otherwise nothing. */
+export function lostMarks({ written, score }: WritingStats): string | undefined {
+  return written && percent(score) < 100 ? `${percent(score)}%` : undefined;
+}
+
+/** "12 of 48 words · Score 86%". */
 export function formatStats({ written, total, score }: WritingStats): string {
   const words = `${written} of ${total} ${total === 1 ? "word" : "words"}`;
-  return written ? `${words} · Score ${Math.floor(score * 100 + 1e-6)}%` : words;
+  return written ? `${words} · Score ${percent(score)}%` : words;
 }

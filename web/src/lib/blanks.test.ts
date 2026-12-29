@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { check, formatStats, hint, savedAnswers, savedHints, splitSentences, toBlanks, typeInto, wordScore, writingStats } from "./blanks";
+import { check, formatStats, hint, lostMarks, savedAnswers, savedHints, splitSentences, toBlanks, typeInto, wordScore, writingStats } from "./blanks";
 
 const words = (s: string, lang: string) => toBlanks(s, lang).map((b) => b.word);
 
@@ -90,5 +90,16 @@ describe("blanks", () => {
     expect(hint("mqi", "maison")).toBe("ma");
     expect(hint("l", "l’eau")).toBe("l’");
     expect(hint("l’", "l’eau")).toBe("l’e");
+  });
+
+  it("gives a phrase's score only once marks are lost", () => {
+    const blanks = toBlanks("Il pleut", "fr");
+    const of = (answers: string[], hints?: number[], active?: number) => lostMarks(writingStats([{ blanks, answers, hints, active }]));
+    expect(of([])).toBeUndefined();
+    expect(of(["il"])).toBeUndefined();
+    expect(of(["il", "pleut"])).toBeUndefined();
+    expect(of(["il", "pleut"], [1, 0])).toBe("75%");
+    expect(of(["il", "neige"])).toBe("50%");
+    expect(of(["il", "ple"], [], 1)).toBeUndefined();
   });
 });

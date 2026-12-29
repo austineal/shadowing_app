@@ -5,7 +5,7 @@ import { DrillNeedsStudy } from "../components/DrillNeedsStudy";
 import { PhraseStudySheet } from "../components/PhraseStudySheet";
 import { useAutosave } from "../hooks/useAutosave";
 import { useStudy } from "../hooks/useStudy";
-import { check, formatStats, hint, savedAnswers, savedHints, toBlanks, typeInto, writingStats, type Blank, type Mark } from "../lib/blanks";
+import { check, formatStats, hint, lostMarks, savedAnswers, savedHints, toBlanks, typeInto, writingStats, type Blank, type Mark } from "../lib/blanks";
 import { savePosition, updateEpisode } from "../lib/episodes";
 import { isCharBased } from "../lib/languages";
 import { prepareStudy } from "../lib/study";
@@ -52,13 +52,12 @@ export default function Writing({ uid, episode, segments, language }: { uid: str
   const [moved, setMoved] = useState(false);
   const [error, setError] = useState<string>();
 
-  const stats = useMemo(
-    () =>
-      writingStats(
-        segments.map((s, i) => ({ blanks: sentences[i], answers: drafts[s.id], hints: hints[s.id], active: i === index ? active : undefined })),
-      ),
+  const work = useMemo(
+    () => segments.map((s, i) => ({ blanks: sentences[i], answers: drafts[s.id], hints: hints[s.id], active: i === index ? active : undefined })),
     [segments, sentences, drafts, hints, index, active],
   );
+  const stats = useMemo(() => writingStats(work), [work]);
+  const scores = useMemo(() => work.map((w) => lostMarks(writingStats([w]))), [work]);
 
   const save = (patch: Record<string, unknown>) =>
     void updateEpisode(uid, episode.id, patch).catch((e: unknown) => {
@@ -146,7 +145,8 @@ export default function Writing({ uid, episode, segments, language }: { uid: str
             {formatStats(stats)}
             <Info>
               The score is the average of the words written so far. A word that's right counts in full, one that's nearly right
-              counts half, and a wrong one counts nothing. Each hint takes off one letter's share of the word.
+              counts half, and a wrong one counts nothing. Each hint takes off one letter's share of the word. Below, anything
+              under 100% shows its own score.
             </Info>
           </span>
         </div>
@@ -170,6 +170,7 @@ export default function Writing({ uid, episode, segments, language }: { uid: str
           if (i !== index) {
             return (
               <button key={s.id} className="seg" onClick={() => go(i)}>
+                {scores[i] && <span className="pill busy score">{scores[i]}</span>}
                 {done[i] ? <span lang={language}>✓ {s.text}</span> : (english ?? noEnglish)}
               </button>
             );
@@ -186,6 +187,7 @@ export default function Writing({ uid, episode, segments, language }: { uid: str
               active={active}
               setActive={setActive}
               done={done[i]}
+              score={scores[i]}
               focus={moved}
               onNotes={() => setNotes(i)}
               onNext={i < segments.length - 1 ? () => go(i + 1) : undefined}
@@ -218,6 +220,8 @@ function Sentence(props: {
   active: number | undefined;
   setActive: (blank: number | undefined) => void;
   done: boolean;
+  /** Its score, if marks have been lost. */
+  score?: string;
   /** Start in the first blank still to do. */
   focus: boolean;
   onNotes: () => void;
@@ -326,6 +330,7 @@ function Sentence(props: {
             Hint
           </button>
         )}
+        {props.score && <span className="pill busy">{props.score}</span>}
         <span className="spacer" />
         {onNext && (
           <button className={`btn small ${done ? "primary" : ""}`} onClick={onNext}>
