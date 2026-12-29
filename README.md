@@ -48,7 +48,8 @@ device with Piper voices (`web/src/lib/piper`, `web/src/lib/tts`); voice models
 are downloaded once into Cache Storage.
 
 A writing text is an episode with `kind: "writing"` and no audio: a sentence per
-segment, with what the learner has typed in its `writing` field. What they type is
+segment, with what the learner has typed in its `writing` field, hints taken in
+`writingHints`, and progress and score in `writingStats` for the library. What they type is
 checked on the device against the original (`web/src/lib/blanks.ts`), without AI.
 
 ## One-time setup

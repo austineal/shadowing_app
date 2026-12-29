@@ -1,4 +1,5 @@
 import type { Timestamp } from "firebase/firestore";
+import type { WritingStats } from "./lib/blanks";
 
 type EpisodeStatus = "uploading" | "uploaded" | "transcribing" | "ready" | "error";
 
@@ -16,6 +17,10 @@ export interface Episode {
   kind?: "deck" | "writing";
   /** What the learner has typed for each word, by segment id (kind "writing"). */
   writing?: Record<string, string[]>;
+  /** Hints taken for each word, by segment id. */
+  writingHints?: Record<string, number[]>;
+  /** Progress and score, for the library, which doesn't load the text. */
+  writingStats?: WritingStats;
   cardCount?: number;
   sourceUrl?: string | null;
   /** The feed item's <guid>, for recognising the episode after its audio URL changes. */
