@@ -47,6 +47,10 @@ is in `users/{uid}/prefs/study`. English translation audio is generated on the
 device with Piper voices (`web/src/lib/piper`, `web/src/lib/tts`); voice models
 are downloaded once into Cache Storage.
 
+A writing text is an episode with `kind: "writing"` and no audio: a sentence per
+segment, with what the learner has typed in its `writing` field. What they type is
+checked on the device against the original (`web/src/lib/blanks.ts`), without AI.
+
 ## One-time setup
 
 The Firebase project `shadowing-practice-app` already exists with a Firestore

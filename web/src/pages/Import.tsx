@@ -8,7 +8,7 @@ import { useEpisodes } from "../hooks/useEpisode";
 import { LanguageSelect } from "../components/LanguageSelect";
 import { Info } from "../components/Info";
 import { useFolders, useSubscriptions } from "../hooks/useLibrary";
-import { fetchFeed, importFeedEpisode, importText, uploadEpisode, type FeedEpisode, type FeedResult } from "../lib/episodes";
+import { fetchFeed, importFeedEpisode, createWriting, importText, uploadEpisode, type FeedEpisode, type FeedResult } from "../lib/episodes";
 import { subscribe } from "../lib/library";
 import { ROLE_LABEL, guessColumns, hasHeader, parseCsv, readCards, uploadDeck, type Columns, type Role } from "../lib/deck";
 import { formatDuration, titleFromFilename } from "../lib/format";
@@ -73,7 +73,7 @@ export default function Import({ uid }: { uid: string }) {
         {tab === "upload" ? (
           <UploadForm uid={uid} language={language} folderId={folderId || null} />
         ) : tab === "text" ? (
-          <TextForm language={language} folderId={folderId || null} initialText={shared} initialTitle={params.get("title") ?? ""} />
+          <TextForm uid={uid} language={language} folderId={folderId || null} initialText={shared} initialTitle={params.get("title") ?? ""} />
         ) : tab === "deck" ? (
           <DeckForm uid={uid} language={language} folderId={folderId || null} />
         ) : (
@@ -179,30 +179,35 @@ const TTS_LANGUAGES = new Set(["no", "fr", "cy", "ja"]);
 
 /** Text with no recording: ElevenLabs reads it aloud, then it's practised like any episode. */
 function TextForm({
+  uid,
   language,
   folderId,
   initialText,
   initialTitle,
 }: {
+  uid: string;
   language: string;
   folderId: string | null;
   initialText: string;
   initialTitle: string;
 }) {
   const nav = useNavigate();
+  const [use, setUse] = useState<"listen" | "write">("listen");
   const [text, setText] = useState(initialText);
   const [title, setTitle] = useState(initialTitle);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const fileRef = useRef<HTMLInputElement>(null);
   const tooLong = text.trim().length > MAX_TEXT_CHARS;
-  const hasVoice = TTS_LANGUAGES.has(language);
+  const writing = use === "write";
+  const available = writing ? language !== "auto" : TTS_LANGUAGES.has(language);
 
   const submit = async () => {
     setError(undefined);
     setBusy(true);
     try {
-      const id = await importText({ text, title: title || text.trim().split("\n")[0].slice(0, 60), language, folderId });
+      const params = { text, title: title.trim() || text.trim().split("\n")[0].slice(0, 60), language, folderId };
+      const id = await (writing ? createWriting(uid, params) : importText(params));
       nav(`/episode/${id}`, { replace: true });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -213,10 +218,21 @@ function TextForm({
   return (
     <div>
       <div className="field">
+        <label htmlFor="text-use">Use it for</label>
+        <select id="text-use" className="input" value={use} onChange={(e) => setUse(e.target.value as typeof use)}>
+          <option value="listen">Listening and speaking</option>
+          <option value="write">Writing</option>
+        </select>
+      </div>
+      <div className="field">
         <div className="row">
           <label>
             Text
-            <Info>The text is read aloud by an AI voice (ElevenLabs), then practised like any other episode.</Info>
+            <Info>
+              {writing
+                ? "Study the text with its translation and notes, then write it back from the English, a word at a time."
+                : "The text is read aloud by an AI voice (ElevenLabs), then practised like any other episode."}
+            </Info>
           </label>
           <span className="spacer" />
           <button className="btn ghost small" onClick={() => fileRef.current?.click()}>
@@ -242,18 +258,19 @@ function TextForm({
       </div>
       <div className="field">
         <label>Title</label>
-        <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Episode title" />
+        <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={writing ? "First line of the text" : "Episode title"} />
       </div>
-      {!hasVoice && (
+      {writing && !available && <p className="small muted">Choose the text's language first.</p>}
+      {!writing && !available && (
         <p className="small muted">
           Text import isn't available for {language === "auto" ? "auto-detect" : languageLabel(language)} yet: it needs a voice chosen for
           that language. Available for {[...TTS_LANGUAGES].map(languageLabel).join(", ")}.
         </p>
       )}
-      {busy && <p className="small muted">Creating the audio… this can take a minute or two for long texts.</p>}
+      {busy && !writing && <p className="small muted">Creating the audio… this can take a minute or two for long texts.</p>}
       {error && <p className="error small" style={{ marginBottom: 10 }}>{error}</p>}
-      <button className="btn primary" disabled={!text.trim() || tooLong || busy || !hasVoice} onClick={() => void submit()}>
-        {busy ? <span className="spinner" style={{ width: 16, height: 16 }} /> : "Create audio and transcribe"}
+      <button className="btn primary" disabled={!text.trim() || tooLong || busy || !available} onClick={() => void submit()}>
+        {busy ? <span className="spinner" style={{ width: 16, height: 16 }} /> : writing ? "Create" : "Create audio and transcribe"}
       </button>
     </div>
   );

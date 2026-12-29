@@ -478,6 +478,8 @@ function EpisodeRow({ ep, place, ctx }: { ep: Episode; place?: string; ctx: Tree
           {place ? <span>{place}</span> : null}
           {ep.kind === "deck" && ep.cardCount ? (
             <span>Deck · {ep.cardCount} cards</span>
+          ) : ep.kind === "writing" ? (
+            <span>Writing</span>
           ) : ep.durationSec ? (
             <span>{formatDuration(ep.durationSec)}</span>
           ) : null}
@@ -560,7 +562,7 @@ function EpisodeEditor({
         <label>Folder</label>
         <FolderSelect folders={folders} value={folderId} onChange={setFolderId} />
       </div>
-      {ep.status === "ready" && (
+      {ep.status === "ready" && ep.kind !== "writing" && (
         <div className="row" style={{ marginBottom: 10 }}>
           <span className="small muted">Offline copy</span>
           <span className="spacer" />

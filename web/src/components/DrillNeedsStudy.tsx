@@ -15,7 +15,8 @@ export function DrillNeedsStudy(props: {
   uid: string;
   episode: Episode;
   language: string;
-  onClose: () => void;
+  /** Absent when there's nothing to go back to, so no cancel button. */
+  onClose?: () => void;
   why?: string;
   cancelLabel?: string;
 }) {
@@ -63,9 +64,11 @@ export function DrillNeedsStudy(props: {
         <button className="btn primary small" disabled={busy || !level} onClick={() => void turnOn()}>
           {busy ? "Starting…" : "Turn on study mode"}
         </button>
-        <button className="btn small" onClick={props.onClose}>
-          {props.cancelLabel ?? "Cancel"}
-        </button>
+        {props.onClose && (
+          <button className="btn small" onClick={props.onClose}>
+            {props.cancelLabel ?? "Cancel"}
+          </button>
+        )}
       </div>
     </div>
   );

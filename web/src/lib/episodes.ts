@@ -12,6 +12,7 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
   type DocumentData,
   type QueryDocumentSnapshot,
   type Unsubscribe,
@@ -27,6 +28,7 @@ import {
   uploadString,
 } from "firebase/storage";
 import { httpsCallable } from "firebase/functions";
+import { splitSentences } from "./blanks";
 import { auth, db, functions, storage } from "../firebase";
 import {
   cacheAudio,
@@ -193,6 +195,31 @@ export async function uploadEpisode(uid: string, params: UploadParams): Promise<
   });
 
   return episodeId;
+}
+
+/** Creates a text to study and write back. It has no audio, so there's nothing to transcribe. */
+export async function createWriting(
+  uid: string,
+  params: { text: string; title: string; language: string; folderId?: string | null },
+): Promise<string> {
+  const episodeRef = doc(episodesCollection(uid));
+  const segments: Segment[] = splitSentences(params.text, params.language).map((text, i) => ({ id: `s${i}`, text, start: 0, end: 0 }));
+  if (segments.length === 0) throw new Error("There are no words in this text.");
+  const batch = writeBatch(db);
+  batch.set(episodeRef, {
+    title: params.title,
+    language: params.language,
+    status: "ready",
+    source: "text",
+    kind: "writing",
+    folderId: params.folderId ?? null,
+    audioPath: "",
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(segmentsDoc(uid, episodeRef.id), { segments, source: "transcript", tokensPath: "", maxPhraseSec: 0, updatedAt: serverTimestamp() });
+  await applied(batch.commit());
+  return episodeRef.id;
 }
 
 /** Attaches (or replaces) a user transcript for an existing episode. */

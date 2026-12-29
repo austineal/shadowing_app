@@ -12,7 +12,10 @@ export interface Episode {
   /** "text": imported as text and read aloud by ElevenLabs (see importText). */
   source: "upload" | "rss" | "text";
   /** "deck": a deck of audio flashcards joined into one audio file, a card per segment (see buildDeck). */
-  kind?: "deck";
+  /** "writing": a text without audio, a sentence per segment, written back from its English (see createWriting). */
+  kind?: "deck" | "writing";
+  /** What the learner has typed for each word, by segment id (kind "writing"). */
+  writing?: Record<string, string[]>;
   cardCount?: number;
   sourceUrl?: string | null;
   /** The feed item's <guid>, for recognising the episode after its audio URL changes. */
@@ -24,6 +27,7 @@ export interface Episode {
   folderId?: string | null;
   /** Hidden from the library tree; search and the podcast's feed still find it. */
   archived?: boolean;
+  /** Empty for kind "writing". */
   audioPath: string;
   /** A video episode's video, watched in the practice player; audioPath is its audio track, extracted by the transcription function. */
   videoPath?: string;
