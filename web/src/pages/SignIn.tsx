@@ -18,7 +18,8 @@ export default function SignIn() {
           try {
             await signIn();
           } catch (e) {
-            setError(e instanceof Error ? e.message : String(e));
+            console.error("Sign-in failed", e);
+            setError("Couldn't sign in. Check your connection and try again.");
           } finally {
             setBusy(false);
           }

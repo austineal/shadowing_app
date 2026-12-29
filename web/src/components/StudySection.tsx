@@ -73,8 +73,7 @@ export function StudySection(props: {
         <>
           <div className="row" style={{ justifyContent: "space-between" }}>
             <span className="small">
-              Translations:{" "}
-              {total === 0 ? "…" : done >= total ? <span className="pill ready">ready</span> : `${done} / ${total}`}
+              {done < total ? `Translations: ${done} / ${total}` : "Study mode"}
               {st.level && <span className="muted"> · notes for {st.level}</span>}
               {props.drilled && <Info>Drills use these translations, so study mode stays on while it's drilled.</Info>}
             </span>
@@ -186,7 +185,7 @@ function EnglishAudio(props: { study: Study; settings: PracticeSettings; onChang
       ) : (
         <div className="row" style={{ justifyContent: "space-between", marginTop: 8 }}>
           <button className="btn small" onClick={() => void sample().catch((e) => setError(String(e)))}>
-            ▶ Try voice
+            Try voice
           </button>
           <select
             className="input compact"

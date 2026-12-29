@@ -20,8 +20,8 @@ export const STAGE_LABEL: Record<PassageStage, string> = {
   new: "not learned yet",
   learning: "being learned",
   fresh: "just learned",
-  growing: "growing",
-  solid: "solid",
+  growing: "getting familiar",
+  solid: "well known",
 };
 
 export interface Progress {
@@ -41,9 +41,9 @@ export function progressOf(drills: Drill[], now: number): Progress {
   };
 }
 
-/** "5 of 12 learned · 2 solid · 1 due" */
+/** "5 of 12 learned · 2 well known · 1 due" */
 export function formatProgress(p: Progress): string {
-  return [`${p.learned} of ${p.passages} learned`, p.solid ? `${p.solid} solid` : "", p.due ? `${p.due} due` : ""]
+  return [`${p.learned} of ${p.passages} learned`, p.solid ? `${p.solid} well known` : "", p.due ? `${p.due} due` : ""]
     .filter(Boolean)
     .join(" · ");
 }

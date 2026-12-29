@@ -137,7 +137,7 @@ function UploadForm({ uid, language, folderId }: { uid: string; language: string
           <label>Transcript (optional)</label>
           <span className="spacer" />
           <button className="btn ghost small" onClick={() => transcriptFileRef.current?.click()}>
-            Load .txt
+            Load file
           </button>
           <input
             ref={transcriptFileRef}
@@ -154,7 +154,7 @@ function UploadForm({ uid, language, folderId }: { uid: string; language: string
           className="input"
           value={transcript}
           onChange={(e) => setTranscript(e.target.value)}
-          placeholder="Paste the transcript here if you have one. It will be aligned to the audio; otherwise the audio is transcribed automatically."
+          placeholder="Paste the transcript if you have one."
         />
       </div>
       {progress !== null && (
@@ -167,7 +167,7 @@ function UploadForm({ uid, language, folderId }: { uid: string; language: string
       )}
       {error && <p className="error small" style={{ marginBottom: 10 }}>{error}</p>}
       <button className="btn primary" disabled={!file || progress !== null} onClick={() => void submit()}>
-        Upload and transcribe
+        Upload
       </button>
     </div>
   );
@@ -231,12 +231,12 @@ function TextForm({
             <Info>
               {writing
                 ? "Study the text with its translation and notes, then write it back from the English, a word at a time."
-                : "The text is read aloud by an AI voice (ElevenLabs), then practised like any other episode."}
+                : "The text is read aloud by an AI voice, then practised like any other episode."}
             </Info>
           </label>
           <span className="spacer" />
           <button className="btn ghost small" onClick={() => fileRef.current?.click()}>
-            Load .txt
+            Load file
           </button>
           <input
             ref={fileRef}
@@ -260,17 +260,16 @@ function TextForm({
         <label>Title</label>
         <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={writing ? "First line of the text" : "Episode title"} />
       </div>
-      {writing && !available && <p className="small muted">Choose the text's language first.</p>}
-      {!writing && !available && (
+      {language === "auto" && <p className="small muted">Choose the text's language first.</p>}
+      {!writing && !available && language !== "auto" && (
         <p className="small muted">
-          Text import isn't available for {language === "auto" ? "auto-detect" : languageLabel(language)} yet: it needs a voice chosen for
-          that language. Available for {[...TTS_LANGUAGES].map(languageLabel).join(", ")}.
+          Text import isn't available for {languageLabel(language)} yet. Available for {[...TTS_LANGUAGES].map(languageLabel).join(", ")}.
         </p>
       )}
       {busy && !writing && <p className="small muted">Creating the audio… this can take a minute or two for long texts.</p>}
       {error && <p className="error small" style={{ marginBottom: 10 }}>{error}</p>}
       <button className="btn primary" disabled={!text.trim() || tooLong || busy || !available} onClick={() => void submit()}>
-        {busy ? <span className="spinner" style={{ width: 16, height: 16 }} /> : writing ? "Create" : "Create audio and transcribe"}
+        {busy ? <span className="spinner" style={{ width: 16, height: 16 }} /> : writing ? "Create" : "Create episode"}
       </button>
     </div>
   );
@@ -324,7 +323,7 @@ function DeckForm({ uid, language, folderId }: { uid: string; language: string; 
           Card list (CSV or TSV)
           <Info>
             A CSV with a row per card (its audio file, the sentence, and optionally English audio and English text), and the
-            audio files it names. The cards are joined into one recording and added to your drills, to learn card by card.
+            audio files it names. The cards are added to your drills, to learn card by card.
           </Info>
         </label>
         <input
@@ -567,11 +566,6 @@ function FeedForm({ uid, language, folderId }: { uid: string; language: string; 
               </button>
             )}
           </div>
-          {!currentSub && (
-            <p className="small muted" style={{ margin: "-4px 0 10px" }}>
-              Subscribe to keep this podcast in your library and see new episodes as they come out.
-            </p>
-          )}
           <div className="list" style={{ padding: 0 }}>
             {paged.shown.map((ep) => {
               const imported = findImported(ep);

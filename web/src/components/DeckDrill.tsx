@@ -65,7 +65,7 @@ export function DeckDrill(props: {
       let msg = `Added to your ${label(key)} drills. New cards come a few at a time once the reviews are done.`;
       if (prefs && !prefs.schedules[key]) {
         await setSchedule(uid, key, DEFAULT_SCHEDULE);
-        msg += ` ${languageLabel(language)} drills are now scheduled every day for 20 minutes; change that under Drill schedules in the library.`;
+        msg += ` ${languageLabel(language)} drills are now scheduled every day for 20 minutes; change that in Drill, under Schedules.`;
       }
       setDone(msg);
     } catch (e) {

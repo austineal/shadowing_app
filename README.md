@@ -17,7 +17,7 @@ Runs in the browser on desktop and installs to the Android home screen from Chro
 - The transcript is cut into phrases (sentence punctuation, pauses, configurable
   maximum length). Play each phrase, repeat it, loop it, or auto-advance with a
   pause sized to the phrase for you to speak in.
-- Split and merge phrases by hand (⚙, then *Edit phrases*). Position, settings and edits are saved.
+- Split and merge phrases by hand (settings, then *Edit phrases*). Position, settings and edits are saved.
 - The library groups episodes by language, then folder or podcast. Long groups show ten
   episodes at a time, the search button finds episodes by title, podcast, folder or
   language, and coming back from an episode returns to the same place in the list.
@@ -104,7 +104,7 @@ opened once works offline. Edits made offline sync when you reconnect.
 Audio is not stored automatically because episodes are large. Tap **Save
 offline** in an episode's ⋯ menu in the library, or in the practice settings
 sheet, to download its audio and word timings to the device. Saved episodes show
-**✓ Offline**; tap the button again to remove the copy. The library footer shows how much
+**Saved offline**; the same place then offers **Remove offline copy**. The library footer shows how much
 device storage the app is using. Importing and transcribing always need a
 connection.
 
@@ -147,11 +147,11 @@ unaffected.
   excerpt is chosen, Claude (`planDrillPassages`) splits it into titled passages of
   about 40 seconds at natural breaks. Until that arrives, passages are cut at pauses and sentence ends. When every excerpt in a
   language is learned, the library links to the next suggestion in the same episode.
-- **Sessions.** Each language has its own schedule (**Drill schedules** in the
-  library): how often it comes up (up to three times a day, down to weekly), how long
+- **Sessions.** Each language has its own schedule (**Schedules** in the
+  Drill tab): how often it comes up (up to three times a day, down to weekly), how long
   a session is, whether it learns new material, and how many times each phrase or
   card plays at each stage (1–10; by default 5 while being learned, 3 just learned,
-  2 growing, 1 solid). Learning plays are listen-and-repeat (the first two slowed when
+  2 getting familiar, 1 well known). Learning plays are listen-and-repeat (the first two slowed when
   there are more than two); in reviews the answer plays that many times, with a pause
   to repeat it between plays.
   Languages on the same every-few-days rhythm take turns. The library's **Drills** box
@@ -185,9 +185,9 @@ unaffected.
 - **Coverage.** The library marks each episode with drill excerpts with how much of it they
   cover ("5% in drills"), or "All in drills" once what's left outside them is no more
   than an intro's worth (5 seconds or 5% of the episode).
-- **Progress map.** The library's **Drills** box and **Drill schedules** show each
+- **Progress map.** The **Drill** tab and its **Schedules** page show each
   excerpt as a strip of its passages: being learned, just learned (level 0–1),
-  growing (2–3) or solid (4 and up: still known after a week away), with due ones
+  getting familiar (2–3) or well known (4 and up: still known after a week away), with due ones
   underlined. In the episode's transcript the excerpt's phrases are coloured the same
   way, each passage is headed by its title and stage, and a line marks how far it's
   learned.
@@ -234,5 +234,5 @@ Function parameters can be changed at deploy time or in `functions/.env`:
 Language codes sent to ElevenLabs live in `web/src/lib/languages.ts`. Japanese
 and Chinese are marked `charBased`, which switches transcript alignment and
 phrase merging to character mode. Bokmål and Nynorsk are both filed under
-Norwegian (`no`). An episode's language can be changed under ⚙, which transcribes
+Norwegian (`no`). An episode's language can be changed in its settings, which transcribes
 it again.

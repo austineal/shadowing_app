@@ -39,7 +39,7 @@ describe("progressOf", () => {
     const b = drill([learned(6, now - 1)]);
     const p = progressOf([a, b], now);
     expect(p).toEqual({ passages: 4, learned: 3, solid: 2, due: 2 });
-    expect(formatProgress(p)).toBe("3 of 4 learned · 2 solid · 2 due");
+    expect(formatProgress(p)).toBe("3 of 4 learned · 2 well known · 2 due");
     expect(formatProgress(progressOf([drill([{}, {}])], now))).toBe("0 of 2 learned");
   });
 });

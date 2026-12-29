@@ -17,6 +17,7 @@ import { REGION } from "./config.js";
 import { assertAllowed } from "./auth.js";
 import { startDeckStudy } from "./study.js";
 import { RATE, decode, encode } from "./audio.js";
+import { UserError, userMessage } from "./errors.js";
 
 
 /** One card in the manifest the client uploads (deck.json); clip paths are relative to the episode's folder. */
@@ -52,13 +53,13 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T, i: number
 }
 
 function parseManifest(json: unknown): ManifestCard[] {
-  if (!Array.isArray(json) || json.length === 0) throw new Error("The deck has no cards.");
+  if (!Array.isArray(json) || json.length === 0) throw new UserError("The deck has no cards.");
   return json.map((c, i) => {
     const card = (c ?? {}) as Record<string, unknown>;
     const str = (k: string) => (typeof card[k] === "string" && (card[k] as string).trim() ? (card[k] as string).trim() : undefined);
     const audio = str("audio");
     const text = str("text");
-    if (!audio || !text) throw new Error(`Card ${i + 1} has no audio or no text.`);
+    if (!audio || !text) throw new UserError(`Card ${i + 1} has no audio or no text.`);
     return { audio, text, english: str("english"), englishAudio: str("englishAudio") };
   });
 }
@@ -204,8 +205,8 @@ export const buildDeck = onCall({ region: REGION, memory: "2GiB", cpu: 2, timeou
     await build(uid, episodeId);
     return { status: "ready", error: null };
   } catch (err) {
-    const error = String(err instanceof Error ? err.message : err).slice(0, 1000);
-    logger.error("Building deck failed", { uid, episodeId, err: error });
+    const error = userMessage(err);
+    logger.error("Building deck failed", { uid, episodeId, err: String(err) });
     await ref.update({ status: "error", error, updatedAt: FieldValue.serverTimestamp() });
     return { status: "error", error };
   }

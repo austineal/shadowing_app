@@ -8,6 +8,7 @@ import { REGION, elevenLabsApiKey, scribeModelId } from "./config.js";
 import { transcribeAudio } from "./elevenlabs.js";
 import { isVbrMp3, toCbrMp3 } from "./audio.js";
 import { assertAllowed } from "./auth.js";
+import { UserError, userMessage } from "./errors.js";
 
 /** An episode's audio, or its video (whose audio track becomes audio.mp3). */
 const MEDIA_PATH_RE = /^users\/([^/]+)\/episodes\/([^/]+)\/(audio|video)\.[A-Za-z0-9]+$/;
@@ -57,7 +58,7 @@ async function runTranscription(uid: string, episodeId: string): Promise<void> {
       // skips because this run holds the claim.
       const video = bucket.file(claimed.videoPath);
       const [meta] = await video.getMetadata();
-      if (Number(meta.size) > MAX_VIDEO_BYTES) throw new Error("The video is too large (over 3 GB) to extract its audio.");
+      if (Number(meta.size) > MAX_VIDEO_BYTES) throw new UserError("The video is too large (over 3 GB) to extract its audio.");
       const started = Date.now();
       audio = await toCbrMp3(video);
       await file.save(audio, {
@@ -135,7 +136,7 @@ async function runTranscription(uid: string, episodeId: string): Promise<void> {
     logger.error("Transcription failed", { uid, episodeId, err: String(err) });
     await ref.update({
       status: "error",
-      error: String(err instanceof Error ? err.message : err).slice(0, 1000),
+      error: userMessage(err),
       updatedAt: FieldValue.serverTimestamp(),
     });
   }

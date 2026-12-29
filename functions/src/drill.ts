@@ -11,6 +11,7 @@ import { assertAllowed } from "./auth.js";
 import { CEFR_LEVELS, type CefrLevel } from "./claude.js";
 import { passageRanges, planPassages, suggestSections } from "./excerpts.js";
 import { languageName, normalizePhrase } from "./study.js";
+import { userMessage } from "./errors.js";
 
 interface Segment {
   text: string;
@@ -32,7 +33,7 @@ async function learnerLevel(uid: string, language: string): Promise<CefrLevel> {
   return level;
 }
 
-const failure = (err: unknown) => new HttpsError("internal", err instanceof Error ? err.message : String(err));
+const failure = (err: unknown) => new HttpsError("internal", userMessage(err));
 
 /**
  * Splits an episode into self-contained sections of about `minutes` each, rated for speaking

@@ -135,12 +135,10 @@ export async function removeCachedText(url: string): Promise<void> {
 }
 
 /** Bytes used by this origin's storage (caches, IndexedDB), if the browser reports it. */
-export async function storageUsage(): Promise<{ usage: number; quota: number } | null> {
+export async function storageUsage(): Promise<number> {
   try {
-    const est = await navigator.storage?.estimate?.();
-    if (!est) return null;
-    return { usage: est.usage ?? 0, quota: est.quota ?? 0 };
+    return (await navigator.storage?.estimate?.())?.usage ?? 0;
   } catch {
-    return null;
+    return 0;
   }
 }

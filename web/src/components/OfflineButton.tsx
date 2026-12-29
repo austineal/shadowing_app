@@ -70,8 +70,8 @@ export function OfflineButton({
   }
   if (state === "yes") {
     return (
-      <button className="btn small" onClick={remove} title="Saved for offline use. Tap to remove.">
-        ✓ Offline
+      <button className="btn small" onClick={remove}>
+        Remove offline copy
       </button>
     );
   }
@@ -83,7 +83,7 @@ export function OfflineButton({
         disabled={!online}
         title={online ? "Download for offline use" : "Connect to the internet to download"}
       >
-        ⬇ Save offline
+        Save offline
       </button>
       {error && <span className="error small">{error}</span>}
     </span>
