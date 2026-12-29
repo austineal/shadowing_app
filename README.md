@@ -51,7 +51,8 @@ A writing text is an episode with `kind: "writing"` and no audio: a sentence per
 segment, with what the learner has typed in its `writing` field, hints taken in
 `writingHints`, and progress and score in `writingStats` for the library. An episode or
 deck with audio has the same once `writingOn` is set, a phrase or card at a time. What they type is
-checked on the device against the original (`web/src/lib/blanks.ts`), without AI.
+checked on the device against the original (`web/src/lib/blanks.ts`), without AI. Japanese is split into words by the browser and BudouX
+together.
 
 ## One-time setup
 

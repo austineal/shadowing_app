@@ -1,4 +1,5 @@
 /** Writing practice: a sentence as one blank per word, checked against the original as it's typed. */
+import { jaWordModel, Parser } from "budoux";
 import { isCharBased } from "./languages";
 
 export interface Blank {
@@ -41,10 +42,74 @@ export function splitSentences(text: string, language: string): string[] {
   return out.filter((s) => WORD.test(s));
 }
 
+const browserWords = (text: string, language: string) => Array.from(new Intl.Segmenter(language, { granularity: "word" }).segment(text));
+
+const jaParser = new Parser(jaWordModel);
+/** Endings that belong to the word before them: 食べ|まし|た, 大き|さ. */
+const JA_ENDING = /^(て|てい|た|たら|たり|ます|まし.*|ませ.*|ん|たい|たく|たかっ|たがっ|がって|がる|ない|なく|なかっ.*|なけれ.*|ば|さ|れ.*|られ.*|せ.*|させ.*|う)$/;
+const JA_PARTICLE = /^[はがをにのともへでやか]$/;
+
+function joinsJapanese(before: string, piece: string): boolean {
+  if (before.endsWith("っ")) return true;
+  // 作って|いる, but 公園|で|いる.
+  if (/^い(る|た|て|ます|ない)?$/.test(piece)) return /.[てで]$/u.test(before);
+  // 遊ん|で, but 公園|で.
+  if (/^(で|でい|だ)$/.test(piece)) return /\p{Script=Han}[んい]$/u.test(before);
+  return JA_ENDING.test(piece) && /[\p{Script=Han}\p{Script=Hiragana}]$/u.test(before) && !JA_PARTICLE.test(before);
+}
+
+/**
+ * Japanese words, each with its endings. The browser cuts inside words (下|さい) and so does BudouX
+ * (日|本|人), but rarely in the same place, so only cuts both make count. Each word is thus one or
+ * more of the browser's whole pieces, which regroup relies on.
+ * ponytail: a list of common endings; a dictionary (kuromoji, 17 MB) if it isn't good enough.
+ */
+function japaneseWords(sentence: string): string[] {
+  const cuts = new Set(jaParser.parseBoundaries(sentence));
+  const out: string[] = [];
+  let joinable = false;
+  for (const { segment, index, isWordLike } of browserWords(sentence, "ja")) {
+    if (joinable && isWordLike && !cuts.has(index)) out[out.length - 1] += segment;
+    else out.push(segment);
+    joinable = !!isWordLike;
+  }
+  return out.reduce<string[]>((words, piece) => {
+    const before = words[words.length - 1];
+    if (before && WORD.test(before) && WORD.test(piece) && joinsJapanese(before, piece)) words[words.length - 1] += piece;
+    else words.push(piece);
+    return words;
+  }, []);
+}
+
+/**
+ * Fits answers or hints saved for the browser's own Japanese words, which the blanks used to be, to
+ * the blanks now: each covers one or more of the old ones. Anything else comes back as it was.
+ */
+function regroup<T>(saved: T[], sentence: string, language: string, join: (parts: T[]) => T): T[] {
+  if (language !== "ja") return saved;
+  const old = browserWords(sentence, language).map((s) => s.segment).filter((s) => WORD.test(s));
+  const blanks = toBlanks(sentence, language);
+  if (saved.length !== old.length || saved.length === blanks.length) return saved;
+  let at = 0;
+  return blanks.map(({ word }) => {
+    const from = at;
+    for (let n = 0; n < word.length && at < old.length; at++) n += old[at].length;
+    return join(saved.slice(from, at));
+  });
+}
+
+/** An episode's answers and hints for a sentence, fitted to its blanks. */
+export const savedAnswers = (saved: string[], sentence: string, language: string) => regroup(saved, sentence, language, (a) => a.join(""));
+export const savedHints = (saved: number[], sentence: string, language: string) =>
+  regroup(saved, sentence, language, (h) => h.reduce((a, b) => a + b, 0));
+
 export function toBlanks(sentence: string, language: string): Blank[] {
-  const pieces = isCharBased(language)
-    ? Array.from(new Intl.Segmenter(language, { granularity: "word" }).segment(sentence), (s) => s.segment)
-    : sentence.split(/(\s+|[—–…]+)/);
+  const pieces =
+    language === "ja"
+      ? japaneseWords(sentence)
+      : isCharBased(language)
+        ? browserWords(sentence, language).map((s) => s.segment)
+        : sentence.split(/(\s+|[—–…]+)/);
   const out: Blank[] = [];
   let lead = "";
   for (const piece of pieces) {

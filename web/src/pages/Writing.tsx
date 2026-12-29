@@ -5,7 +5,7 @@ import { DrillNeedsStudy } from "../components/DrillNeedsStudy";
 import { PhraseStudySheet } from "../components/PhraseStudySheet";
 import { useAutosave } from "../hooks/useAutosave";
 import { useStudy } from "../hooks/useStudy";
-import { check, formatStats, hint, toBlanks, typeInto, writingStats, type Blank, type Mark } from "../lib/blanks";
+import { check, formatStats, hint, savedAnswers, savedHints, toBlanks, typeInto, writingStats, type Blank, type Mark } from "../lib/blanks";
 import { savePosition, updateEpisode } from "../lib/episodes";
 import { isCharBased } from "../lib/languages";
 import { prepareStudy } from "../lib/study";
@@ -31,8 +31,10 @@ export default function Writing({ uid, episode, segments, language }: { uid: str
   const study = useStudy(uid, episode, segments, language, DEFAULT_ENGLISH_VOICE);
   const sentences = useMemo(() => segments.map((s) => toBlanks(s.text, language)), [segments, language]);
 
-  const [drafts, setDrafts] = useState<Drafts>(episode.writing ?? {});
-  const [hints, setHints] = useState<Hints>(episode.writingHints ?? {});
+  const fitted = <T,>(saved: Record<string, T[]> = {}, fit: (saved: T[], sentence: string, language: string) => T[]) =>
+    Object.fromEntries(segments.filter((s) => saved[s.id]).map((s) => [s.id, fit(saved[s.id], s.text, language)]));
+  const [drafts, setDrafts] = useState<Drafts>(() => fitted(episode.writing, savedAnswers));
+  const [hints, setHints] = useState<Hints>(() => fitted(episode.writingHints, savedHints));
   const [index, setIndex] = useState(Math.min(episode[position] ?? 0, segments.length - 1));
   const [mode, setMode] = useState<"study" | "write">(episode.writing ? "write" : "study");
   /** The blank being typed in, in the current sentence. */
@@ -63,6 +65,12 @@ export default function Writing({ uid, episode, segments, language }: { uid: str
   useAutosave(hints, 1000, (now, before) => save(changed("writingHints", now, before)));
   // As text, so it's saved only when the numbers change.
   useAutosave(JSON.stringify(stats), 1000, (now) => save({ writingStats: JSON.parse(now) }));
+  useEffect(() => {
+    // Splitting words differently changes how many there are.
+    if (episode.writingStats && episode.writingStats.total !== stats.total) save({ writingStats: stats });
+    // Only on opening: useAutosave saves changes from here on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useAutosave(index, 1000, (i) => void savePosition(uid, episode.id, i, position).catch(() => undefined));
 
   const go = (i: number) => {
