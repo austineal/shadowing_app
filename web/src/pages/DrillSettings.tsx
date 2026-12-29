@@ -12,8 +12,8 @@ import { useDrillPrefs, useDrills, useNow, useRecentSessions } from "../hooks/us
 import { pickAnchorDay } from "../lib/drill/cadence";
 import { DEFAULT_SCHEDULE, FREQUENCIES, SESSION_MINUTES, frequencyOf } from "../lib/drill/labels";
 import { frontier } from "../lib/drill/plan";
-import { STAGE_LABEL, formatProgress, progressOf } from "../lib/drill/progress";
-import { DEFAULT_PLAYS, MAX_PLAYS, PLAY_STAGES } from "../lib/drill/steps";
+import { formatProgress, progressOf } from "../lib/drill/progress";
+import { DEFAULT_PLAYS, MAX_PLAYS, PLAY_STAGES, type PlayStage } from "../lib/drill/steps";
 import { dayNumber } from "../lib/drill/srs";
 import { drillVoice } from "../lib/drill/prepare";
 import { drillScheduleKey, newScheduleKey, scheduleLabel, scheduleLanguage, schedulesOf } from "../lib/drill/schedules";
@@ -264,6 +264,14 @@ function ScheduleName({ schedule, placeholder, onSave }: { schedule: DrillSchedu
   );
 }
 
+/** Fields for how often a phrase plays; the later three match the progress map's names. */
+const PLAYS_LABEL: Record<PlayStage, string> = {
+  learning: "While learning",
+  fresh: "Just learned",
+  growing: "Getting familiar",
+  solid: "Well known",
+};
+
 function ScheduleFields({ schedule, others, save }: { schedule: DrillSchedule; others: DrillSchedule[]; save: (next: DrillSchedule) => void }) {
   const set = (patch: Partial<DrillSchedule>) => save({ ...schedule, ...patch });
   return (
@@ -295,21 +303,24 @@ function ScheduleFields({ schedule, others, save }: { schedule: DrillSchedule; o
           ))}
         </select>
       </label>
-      {PLAY_STAGES.map((stage) => {
-        const n = schedule.plays?.[stage] ?? DEFAULT_PLAYS[stage];
-        return (
-          <label key={stage} className="field-row">
-            <span>Plays: {STAGE_LABEL[stage]}</span>
-            <select className="input" value={n} onChange={(e) => set({ plays: { ...schedule.plays, [stage]: Number(e.target.value) } })}>
-              {Array.from({ length: MAX_PLAYS }, (_, i) => i + 1).map((k) => (
-                <option key={k} value={k}>
-                  {k === 1 ? "once" : `${k} times`}
-                </option>
-              ))}
-            </select>
-          </label>
-        );
-      })}
+      <div className="plays" role="group" aria-label="Times each phrase plays">
+        <span className="small">Times each phrase plays</span>
+        {PLAY_STAGES.map((stage) => {
+          const n = schedule.plays?.[stage] ?? DEFAULT_PLAYS[stage];
+          return (
+            <label key={stage} className="field-row">
+              <span className="muted">{PLAYS_LABEL[stage]}</span>
+              <select className="input" value={n} onChange={(e) => set({ plays: { ...schedule.plays, [stage]: Number(e.target.value) } })}>
+                {Array.from({ length: MAX_PLAYS }, (_, i) => i + 1).map((k) => (
+                  <option key={k} value={k}>
+                    {k === 1 ? "once" : `${k} times`}
+                  </option>
+                ))}
+              </select>
+            </label>
+          );
+        })}
+      </div>
       <label className="field-row">
         <span>Time to answer</span>
         <select className="input" value={schedule.answerTime ?? 0} onChange={(e) => set({ answerTime: Number(e.target.value) || undefined })}>
@@ -409,7 +420,6 @@ function ExcerptRow({ uid, drill, prefs, keys }: { uid: string; drill: Drill; pr
   );
 }
 
-/** The on-device voice that reads the English cues (shared with the practice player's English audio). */
 /** The on-device voice that reads drills' English cues, and the clips it has made. */
 function EnglishVoice({ uid, voice }: { uid: string; voice: string }) {
   const [stored, setStored] = useState<boolean>();
@@ -443,8 +453,7 @@ function EnglishVoice({ uid, voice }: { uid: string; voice: string }) {
         <span>
           English voice
           <Info>
-            Reads the English cues on this device, so drills work offline once it's downloaded. The clips it makes are kept,
-            and made ahead while the library is open, so sessions can start at once.
+            Reads the English cues on this device, so drills work offline once it's downloaded.
           </Info>
         </span>
         <select className="input" value={voice} onChange={(e) => void setDrillVoice(uid, e.target.value).catch((err) => setError(String(err)))}>
@@ -465,7 +474,7 @@ function EnglishVoice({ uid, voice }: { uid: string; voice: string }) {
         </button>
       )}
       <div className="row small" style={{ marginTop: 8, justifyContent: "space-between" }}>
-        <span className="muted">English clips on this device: {formatBytes(clipBytes)}</span>
+        <span className="muted">English audio saved on this device: {formatBytes(clipBytes)}</span>
         <button
           className="btn ghost small"
           disabled={clipBytes === 0}

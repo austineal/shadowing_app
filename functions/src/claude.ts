@@ -1,5 +1,6 @@
 /** Translations and study notes for transcript phrases, written by Claude. */
 import Anthropic from "@anthropic-ai/sdk";
+import { UserError } from "./errors.js";
 
 export const CEFR_LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"] as const;
 export type CefrLevel = (typeof CEFR_LEVELS)[number];
@@ -256,12 +257,12 @@ ${req.context}`;
     })
     .finalMessage();
 
-  if (message.stop_reason === "refusal") throw new Error("The AI declined to answer this one.");
+  if (message.stop_reason === "refusal") throw new UserError("The AI declined to answer this one.");
   const text = message.content
     .filter((b) => b.type === "text")
     .map((b) => b.text)
     .join("")
     .trim();
-  if (!text) throw new Error("The AI returned no answer.");
+  if (!text) throw new UserError("The AI returned no answer. Try again.");
   return text;
 }

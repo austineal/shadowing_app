@@ -244,7 +244,7 @@ export const importEpisode = onCall(
       logger.error("Download failed", { episodeId, err: String(err) });
       await episodeRef.update({
         status: "error",
-        error: `Download failed: ${String(err instanceof Error ? err.message : err).slice(0, 500)}`,
+        error: "The audio couldn't be downloaded. Delete this episode and import it again.",
         updatedAt: FieldValue.serverTimestamp(),
       });
       throw new HttpsError("unavailable", "Failed to download the episode audio.");

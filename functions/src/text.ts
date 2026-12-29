@@ -7,6 +7,7 @@ import { REGION, elevenLabsApiKey, ttsModelId } from "./config.js";
 import { chunkText, speak } from "./elevenlabs.js";
 import { toCbrMp3 } from "./audio.js";
 import { assertAllowed } from "./auth.js";
+import { userMessage } from "./errors.js";
 
 /**
  * The ElevenLabs voice that reads each language, keyed by the app's language code. Text import is
@@ -55,7 +56,7 @@ export const importText = onCall(
       logger.info("Spoke text", { chars: text.length, requests: parts.length, ms: Date.now() - started, bytes: audio.length });
     } catch (err) {
       logger.error("Text-to-speech failed", { err: String(err) });
-      throw new HttpsError("unavailable", `Couldn't create the audio: ${String(err instanceof Error ? err.message : err).slice(0, 500)}`);
+      throw new HttpsError("unavailable", userMessage(err, "Couldn't create the audio. Try again in a few minutes."));
     }
 
     const episodeRef = db.collection(`users/${uid}/episodes`).doc();

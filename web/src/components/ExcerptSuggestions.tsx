@@ -26,10 +26,10 @@ function levelNote(section: CefrLevel, learner: CefrLevel | undefined): string {
   return diff === 1 ? "a stretch" : "well above your level";
 }
 
-const SPEAKING_LABEL: Record<ExcerptSection["speaking"], string> = {
-  good: "good for speaking",
-  fair: "fair",
-  skip: "skip",
+/** Only the ratings worth pointing out; a fair section gets no label. */
+const SPEAKING_LABEL: Partial<Record<ExcerptSection["speaking"], string>> = {
+  good: "Good for speaking",
+  skip: "Little to practise",
 };
 
 /**
@@ -146,7 +146,11 @@ export function ExcerptSuggestionsSheet(props: {
                   <div className="suggestion-head">
                     <span className="title">{s.title}</span>
                     {i === next && <span className="pill ready">Next</span>}
-                    {drilling ? <span className="pill busy">Drilling</span> : <span className="pill">{SPEAKING_LABEL[s.speaking]}</span>}
+                    {drilling ? (
+                      <span className="pill busy">Drilling</span>
+                    ) : (
+                      SPEAKING_LABEL[s.speaking] && <span className="pill">{SPEAKING_LABEL[s.speaking]}</span>
+                    )}
                   </div>
                   <div className="small muted">
                     {formatTime(s.start)}–{formatTime(s.end)} · {formatMinutes(s.end - s.start)} · {s.level}

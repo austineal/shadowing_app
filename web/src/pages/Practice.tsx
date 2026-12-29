@@ -35,6 +35,7 @@ import { buildDeck } from "../lib/deck";
 import { ExcerptSuggestionsSheet } from "../components/ExcerptSuggestions";
 import { LanguageSelect } from "../components/LanguageSelect";
 import { OfflineButton } from "../components/OfflineButton";
+import { Icon } from "../components/Icon";
 import { Info } from "../components/Info";
 import { PassageLabel } from "../components/PassageMap";
 import { StudySection } from "../components/StudySection";
@@ -258,7 +259,7 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
         setNotice(
           navigator.onLine
             ? String(e)
-            : "You're offline and this episode hasn't been opened online yet, so its audio can't be located.",
+            : "Connect to the internet to play this episode.",
         ),
     );
     return () => {
@@ -400,6 +401,7 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
   };
 
   const onAttachTranscript = async (text: string) => {
+    if (!confirm("Rebuild all phrases from this transcript? Manual splits and merges will be lost.")) return;
     setBusy("transcript");
     setSheetError(undefined);
     try {
@@ -468,10 +470,6 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
       : undefined,
   );
   const repeats = clampRepeats(settings.repeats);
-  const modeLabel = useMemo(
-    () => ({ manual: "Manual", auto: "Auto-advance", loop: "Loop phrase" })[settings.mode],
-    [settings.mode],
-  );
 
   /** The phrases picked for an excerpt so far: first and last, inclusive. */
   const picked = useMemo<readonly [number, number] | null>(() => {
@@ -536,9 +534,6 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
           <div className="sub">
             {!online && <span className="pill busy" style={{ marginRight: 6 }}>Offline</span>}
             {languageLabel(language)} · {segments.length} {isDeck ? "cards" : "phrases"}
-            {segDoc.source === "transcript" && segDoc.matchRatio !== undefined
-              ? ` · transcript ${Math.round(segDoc.matchRatio * 100)}% matched`
-              : ""}
           </div>
         </div>
         {language !== "auto" && !editing && (
@@ -559,7 +554,7 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
             setSheetError(undefined);
             setShowSettings(true);
           }}>
-          ⚙
+          <Icon name="settings" />
         </button>
       </header>
 
@@ -569,7 +564,7 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
             uid={uid}
             episode={episode}
             language={language}
-            why={`Study mode adds an AI translation and notes to each ${isDeck ? "card" : "phrase"}, and lets you drill this ${isDeck ? "deck" : "episode"}. You can also turn it on later in ⚙.`}
+            why={`Study mode adds an AI translation and notes to each ${isDeck ? "card" : "phrase"}, and lets you drill this ${isDeck ? "deck" : "episode"}. You can also turn it on later in settings.`}
             cancelLabel="Not now"
             onClose={() => {
               localStorage.setItem(STUDY_OFFERED_KEY, "1");
@@ -682,13 +677,13 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
             </div>
             <div className="controls">
               <button className="btn icon" onClick={player.prev} disabled={player.index === 0} aria-label="Previous phrase">
-                ⏮
+                <Icon name="previous" />
               </button>
               <button className="btn icon" onClick={player.replay} aria-label="Repeat phrase" disabled={!src}>
-                ↻
+                <Icon name="repeat" />
               </button>
               <button className={`btn primary icon big ${player.phase === "loading" ? "loading" : ""}`} onClick={player.toggle} disabled={!src} aria-label="Play or pause">
-                {player.phase === "idle" ? "▶" : "⏸"}
+                <Icon name={player.phase === "idle" ? "play" : "pause"} />
               </button>
               <button
                 className="btn icon"
@@ -696,7 +691,7 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
                 disabled={player.index + 1 >= segments.length}
                 aria-label="Next phrase"
               >
-                ⏭
+                <Icon name="next" />
               </button>
               {study.enabled && !panel && (
                 <button className="btn small" disabled={!currentStudy} onClick={openStudy} title="Translation, notes and questions">
@@ -798,7 +793,6 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
           language={language}
           study={study}
           drilled={episodeDrills.length > 0}
-          modeLabel={modeLabel}
           busy={busy}
           error={sheetError}
           onChange={setSettings}
@@ -893,7 +887,6 @@ function SettingsSheet(props: {
   study: Study;
   /** The episode has excerpts (or, for a deck, its cards) in the drills. */
   drilled: boolean;
-  modeLabel: string;
   busy?: string;
   error?: string;
   onChange: (s: PracticeSettings) => void;
@@ -925,7 +918,7 @@ function SettingsSheet(props: {
       </div>
       <div className="slider">
         <div className="row">
-          <span>Pause after phrase ({props.modeLabel})</span>
+          <span>Pause after each phrase (Auto and Loop)</span>
           <span className="muted">{settings.gapFactor.toFixed(1)}× phrase length</span>
         </div>
         <input type="range" min={0.5} max={3} step={0.1} value={settings.gapFactor} onChange={(e) => set({ gapFactor: Number(e.target.value) })} />
@@ -933,19 +926,12 @@ function SettingsSheet(props: {
       <div className="slider">
         <div className="row">
           <span>
-            Repeats per phrase (Auto-advance)
+            Repeats per phrase (Auto)
             <Info>In Auto mode each phrase plays this many times, with a pause after each, before moving to the next one.</Info>
           </span>
           <span className="muted">{repeats === 1 ? "once" : `${repeats}×`}</span>
         </div>
         <input type="range" min={1} max={MAX_REPEATS} step={1} value={repeats} onChange={(e) => set({ repeats: Number(e.target.value) })} />
-        <div className="row" style={{ marginTop: 4, justifyContent: "flex-start" }}>
-          {REPEAT_PRESETS.map((n) => (
-            <button key={n} className={`btn small ${repeats === n ? "active" : ""}`} onClick={() => set({ repeats: n })}>
-              {n}×
-            </button>
-          ))}
-        </div>
       </div>
 
       {props.episode.kind !== "deck" && (
@@ -973,7 +959,6 @@ function SettingsSheet(props: {
               >
                 {props.busy === "regen" ? "Rebuilding…" : "Rebuild phrases"}
               </button>
-              <span className="small muted">Currently built with {props.segDoc.maxPhraseSec} s max.</span>
             </div>
           </div>
 
@@ -981,6 +966,9 @@ function SettingsSheet(props: {
           <div className="row" style={{ justifyContent: "space-between" }}>
             <span>
               Text source: <b>{props.segDoc.source === "transcript" ? "your transcript" : "speech recognition"}</b>
+              {props.segDoc.source === "transcript" && props.segDoc.matchRatio !== undefined && (
+                <span className="small muted"> ({Math.round(props.segDoc.matchRatio * 100)}% matches the audio)</span>
+              )}
             </span>
             <button className="btn small" onClick={() => setShowTranscript((v) => !v)}>
               {props.episode.transcriptPath ? "Replace transcript" : "Attach transcript"}
@@ -995,7 +983,7 @@ function SettingsSheet(props: {
                 disabled={!transcript.trim() || props.busy !== undefined}
                 onClick={() => props.onAttachTranscript(transcript)}
               >
-                {props.busy === "transcript" ? "Aligning…" : "Align and rebuild phrases"}
+                {props.busy === "transcript" ? "Updating phrases…" : "Use this transcript"}
               </button>
             </div>
           )}
@@ -1044,7 +1032,7 @@ function SettingsSheet(props: {
       <div className="row" style={{ justifyContent: "space-between" }}>
         <span>
           Offline copy
-          <Info>Saves the audio and word timings on this device so the episode plays without a connection.</Info>
+          <Info>Saves the audio on this device so the episode plays without a connection.</Info>
         </span>
         <OfflineButton uid={props.uid} episode={props.episode} />
       </div>

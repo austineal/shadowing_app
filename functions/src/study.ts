@@ -26,6 +26,7 @@ import {
 } from "./config.js";
 import { assertAllowed } from "./auth.js";
 import { CEFR_LEVELS, explain, studyPhrases, type CefrLevel, type KnownPoint, type StudyNote, type ThreadEntry } from "./claude.js";
+import { userMessage } from "./errors.js";
 
 /** Phrases per Claude request. */
 const STUDY_BATCH = 25;
@@ -115,7 +116,7 @@ export function languageName(code: string): string {
 
 async function recordError(uid: string, episodeId: string, err: unknown) {
   await episodeRef(uid, episodeId)
-    .update({ "study.error": String(err instanceof Error ? err.message : err).slice(0, 500) })
+    .update({ "study.error": userMessage(err, "Some phrases couldn't be translated.") })
     .catch(() => undefined);
 }
 
@@ -382,7 +383,7 @@ export const explainPhrase = onCall(
       });
     } catch (err) {
       logger.error("Explain failed", { uid, key, err: String(err) });
-      throw new HttpsError("internal", err instanceof Error ? err.message : String(err));
+      throw new HttpsError("internal", userMessage(err));
     }
 
     const now = Date.now();

@@ -150,13 +150,13 @@ export function PhraseStudyContent(props: StudyProps) {
                   <button
                     className="btn small ghost"
                     style={{ marginLeft: "auto" }}
-                    title="Hide notes on this point and leave it out of new study notes"
+                    title={isKnownNote(n, known) ? "Show notes on this point again" : "Hide notes on this point and leave it out of new study notes"}
                     onClick={(e) => {
                       e.stopPropagation();
                       void toggleKnown(i);
                     }}
                   >
-                    {isKnownNote(n, known) ? "Not known" : "I know this"}
+                    {isKnownNote(n, known) ? "I don't know this" : "I know this"}
                   </button>
                 )}
               </div>

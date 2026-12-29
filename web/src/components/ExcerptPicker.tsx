@@ -113,10 +113,10 @@ export function ExcerptPicker(props: {
       });
       // Titled passages at natural break points replace the pause-based ones on the server when ready.
       void planDrillPassages(id).catch((e) => console.warn("Planning passages failed:", e));
-      let msg = `Added to your ${scheduleLabel(key, schedule)} drills. AI is splitting it into titled passages.`;
+      let msg = `Added to your ${scheduleLabel(key, schedule)} drills.`;
       if (!schedule) {
         await setSchedule(uid, key, DEFAULT_SCHEDULE);
-        msg += ` ${languageLabel(language)} drills are now scheduled every day for 20 minutes; change that under Drill schedules in the library.`;
+        msg += ` ${languageLabel(language)} drills are now scheduled every day for 20 minutes; change that in Drill, under Schedules.`;
       }
       setDone(msg);
     } catch (e) {
@@ -136,8 +136,8 @@ export function ExcerptPicker(props: {
         · {formatMinutes(end - start)} · {picked.length} phrases in {passages.length} {passages.length === 1 ? "passage" : "passages"}
       </p>
       <p className="small muted">
-        Learning it takes roughly {formatMinutes(learnSec)} of drilling plus reviews: {formatLearningTime(end - start, pace)} at your{" "}
-        {keys.length > 1 ? "this schedule's" : languageLabel(language)} pace.
+        Learning it takes roughly {formatMinutes(learnSec)} of drilling plus reviews: {formatLearningTime(end - start, pace)} at{" "}
+        {keys.length > 1 ? "this schedule's" : `your ${languageLabel(language)}`} pace.
       </p>
       {keys.length > 1 && (
         <label className="row small">

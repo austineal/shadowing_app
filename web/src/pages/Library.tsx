@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { FolderSelect } from "../components/FolderSelect";
+import { Icon } from "../components/Icon";
 import { OfflineButton } from "../components/OfflineButton";
 import { ShowMore } from "../components/ShowMore";
 import { usePaged } from "../hooks/usePaged";
@@ -99,7 +100,7 @@ export default function Library({ uid }: { uid: string }) {
   const { subscriptions, error: subsError } = useSubscriptions(uid);
   const drills = useDrills(uid);
   const online = useOnline();
-  const [usage, setUsage] = useState<{ usage: number; quota: number } | null>(null);
+  const [usage, setUsage] = useState(0);
   const [saved, setSaved] = useState<Set<string>>(new Set());
   const [storageTick, setStorageTick] = useState(0);
 
@@ -200,7 +201,7 @@ export default function Library({ uid }: { uid: string }) {
             {!online && <span className="pill busy">Offline</span>}
             {!!episodes?.length && (
               <button className="btn ghost icon" onClick={openSearch} aria-label="Search episodes" title="Search episodes">
-                <SearchIcon />
+                <Icon name="search" />
               </button>
             )}
             {online ? (
@@ -237,7 +238,7 @@ export default function Library({ uid }: { uid: string }) {
                 <li>Import a podcast episode, an audio file, or a deck of audio flashcards.</li>
                 <li>The audio is transcribed and cut into phrases. Play one, then repeat it aloud.</li>
                 <li>
-                  Turn on <b>Study</b> in an episode for translations and notes. Then pick excerpts to learn by heart in the{" "}
+                  Turn on <b>study mode</b> in an episode for translations and notes. Then pick excerpts to learn by heart in the{" "}
                   <Link to="/drills">Drill</Link> tab.
                 </li>
               </ol>
@@ -259,26 +260,12 @@ export default function Library({ uid }: { uid: string }) {
       )}
 
       <footer className="lib-footer">
-        {usage && usage.usage > 0 && (
-          <span>
-            Offline storage used on this device: {formatBytes(usage.usage)}
-            {usage.quota ? ` of ${formatBytes(usage.quota)} available` : ""}
-          </span>
-        )}
+        {usage > 0 && <span>Offline storage used on this device: {formatBytes(usage)}</span>}
         <button className="btn ghost small" onClick={() => void signOut()}>
           Sign out
         </button>
       </footer>
     </div>
-  );
-}
-
-function SearchIcon() {
-  return (
-    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
-      <circle cx="10.5" cy="10.5" r="6.5" />
-      <path d="m15.5 15.5 5 5" />
-    </svg>
   );
 }
 
@@ -296,8 +283,6 @@ interface TreeContext {
   /** Notes the scroll position (see useScrollMemory). */
   remember: () => void;
 }
-
-const ICONS: Record<LibraryNode["kind"], string> = { language: "🌐", folder: "📁", show: "🎙" };
 
 function TreeBranch({ node, depth, ctx }: { node: LibraryNode; depth: number; ctx: TreeContext }) {
   const expanded = ctx.open.has(node.id);
@@ -323,7 +308,6 @@ function TreeBranch({ node, depth, ctx }: { node: LibraryNode; depth: number; ct
           <span className="caret" aria-hidden>
             ▸
           </span>
-          <span aria-hidden>{ICONS[node.kind]}</span>
           <span className="label">{node.label}</span>
           <span className="count">{node.count}</span>
         </button>
@@ -484,7 +468,7 @@ function EpisodeRow({ ep, place, ctx }: { ep: Episode; place?: string; ctx: Tree
             <span>{formatDuration(ep.durationSec)}</span>
           ) : null}
           <span>{formatDate(ep.createdAt?.toDate())}</span>
-          {ctx.savedOffline(ep) && <span title="Saved on this device">✓ Offline</span>}
+          {ctx.savedOffline(ep) && <span>Saved offline</span>}
           {coverage && <DrillCoverage coverage={coverage} />}
         </div>
         {editing && (
@@ -625,7 +609,7 @@ function PodcastStrip({ subscriptions }: { subscriptions: Subscription[] }) {
     <div className="podcasts" ref={row} onScroll={(e) => (podcastScroll = e.currentTarget.scrollLeft)}>
       {subscriptions.map((s) => (
         <Link key={s.id} to={`/podcast/${s.id}`} className="podcast-tile" title={s.checkError ?? s.title}>
-          {s.image ? <img src={s.image} alt="" loading="lazy" /> : <span className="art-fallback">🎙</span>}
+          {s.image ? <img src={s.image} alt="" loading="lazy" /> : <span className="art-fallback" aria-hidden>{Array.from(s.title.trim())[0]?.toUpperCase()}</span>}
           {s.newCount > 0 && <span className="badge">{s.newCount > 99 ? "99+" : s.newCount}</span>}
           <span className="name">{s.title}</span>
         </Link>

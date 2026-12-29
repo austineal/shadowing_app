@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { BackButton, useBeforeLeave } from "../components/BackButton";
+import { Icon } from "../components/Icon";
 import { Info } from "../components/Info";
 import { PhraseStudySheet } from "../components/PhraseStudySheet";
 import { phraseIndexAt, playedSeconds, useDrillPlayer, type DrillAudioOptions } from "../hooks/useDrillPlayer";
@@ -508,14 +509,14 @@ function SessionView(props: { uid: string; prepared: Prepared; onLearnAnyway: ()
                 onClick={player.state === "playing" ? player.pause : player.play}
                 aria-label="Play or pause"
               >
-                {player.state === "playing" ? "⏸" : "▶"}
+                <Icon name={player.state === "playing" ? "pause" : "play"} />
               </button>
               <button className="btn" onClick={player.skip}>
                 Skip ›
               </button>
             </div>
             <div style={{ textAlign: "center" }}>
-              <Info label="How to answer">Press Missed if you couldn't say it. Lock screen: ⏮ missed, ⏭ skip.</Info>
+              <Info label="How to answer">Press Missed if you couldn't say it. On the lock screen, previous means Missed and next means Skip.</Info>
             </div>
           </div>
         </>
@@ -524,8 +525,8 @@ function SessionView(props: { uid: string; prepared: Prepared; onLearnAnyway: ()
           {prepared.drills.length === 0 && !prepared.notSaved ? (
             <p>
               {prepared.schedule.name ? "Nothing on this schedule yet" : `No ${languageLabel(language)} excerpt yet`}. Open an episode,
-              tap <b>Drill</b> and choose the stretch you want to learn to say
-              {prepared.schedule.name ? ", or move an excerpt here under Drill schedules" : ""}.
+              tap <b>+ Drill</b> and choose the stretch you want to learn to say
+              {prepared.schedule.name ? ", or move an excerpt here under Schedules" : ""}.
             </p>
           ) : (
             <p>
@@ -611,7 +612,7 @@ function SessionView(props: { uid: string; prepared: Prepared; onLearnAnyway: ()
             </button>
             <Info label="How a session works">
               Keeps going with the screen off. When you hear the English, say the original before it plays. If you couldn't, press
-              Missed (⏮ on the lock screen or headset) and it gets extra practice.
+              Missed (previous on the lock screen or headset) and it gets extra practice.
             </Info>
           </div>
         </div>
