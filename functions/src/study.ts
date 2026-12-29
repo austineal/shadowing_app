@@ -8,6 +8,9 @@
  * recurs across episodes is only done once. Each phrase doc lists the episodes that use it so the
  * client can subscribe to one episode's material with a single query.
  *
+ * Where speech recognition misheard a phrase, Claude's correction replaces it in the episode's
+ * phrases, and the material is stored under the corrected text.
+ *
  * prepareStudy (callable) works out what is missing and queues the work. Drills need study mode
  * on, since their English cues are its translations. studyChunk runs one Claude batch as a task-queue function,
  * so long episodes don't hit request timeouts and failed batches retry on their own.
@@ -102,8 +105,25 @@ async function enqueue(fn: "studyChunk", data: StudyChunkTask, idSource: string)
   }
 }
 
-function isDone(data: FirebaseFirestore.DocumentData | undefined, level: CefrLevel): boolean {
-  return !!data && data.level === level && typeof data.translation === "string";
+function isDone(data: FirebaseFirestore.DocumentData | undefined, level: CefrLevel, recognised: boolean): boolean {
+  if (!data || data.level !== level || typeof data.translation !== "string") return false;
+  // Studied before corrections were applied: the note says what was misheard, but the phrase still has it wrong.
+  // Must match the check in web/src/hooks/useStudy.ts.
+  return !recognised || !!data.checked || !(data.notes as StudyNote[]).some((n) => n.kind === "transcription");
+}
+
+export interface SegmentText {
+  text: string;
+  /** What speech recognition made of it, once `text` has been corrected. */
+  heard?: string;
+}
+
+/** Puts corrections (by normalised phrase text) into an episode's phrases. */
+export function correctSegments<S extends SegmentText>(segments: S[], corrections: Map<string, string>): S[] {
+  return segments.map((s) => {
+    const text = corrections.get(normalizePhrase(s.text));
+    return text ? { ...s, text, heard: s.heard ?? s.text } : s;
+  });
 }
 
 export function languageName(code: string): string {
@@ -126,6 +146,8 @@ interface StudyRequest {
   language: string;
   level: CefrLevel;
   segments: { text: string; start: number; end: number }[];
+  /** The phrases are speech recognition's own, not from a transcript or deck. */
+  recognised: boolean;
   /** Appended to task ids so an explicit retry isn't refused as a duplicate. */
   nonce: string;
 }
@@ -133,7 +155,7 @@ interface StudyRequest {
 /** Checks a study request and loads the episode's phrases and the learner's level. */
 async function loadStudyRequest(req: CallableRequest<unknown>): Promise<StudyRequest> {
   const uid = await assertAllowed(req);
-  const data = (req.data ?? {}) as { episodeId?: unknown; language?: unknown; retry?: unknown };
+  const data = (req.data ?? {}) as { episodeId?: unknown; language?: unknown; retry?: unknown; recheck?: unknown };
   const episodeId = typeof data.episodeId === "string" ? data.episodeId : "";
   const language = typeof data.language === "string" ? data.language : "";
   if (!/^[A-Za-z0-9]{1,64}$/.test(episodeId)) throw new HttpsError("invalid-argument", "episodeId is required.");
@@ -145,7 +167,8 @@ async function loadStudyRequest(req: CallableRequest<unknown>): Promise<StudyReq
   if (!epSnap.exists) throw new HttpsError("not-found", "Episode not found.");
   const r = await studyRequest(uid, episodeId, language, data.retry === true);
   if (r.segments.length === 0) throw new HttpsError("failed-precondition", "This episode has no phrases yet.");
-  const { level } = r;
+  // A recheck only corrects misheard phrases, so a level changed since mustn't redo the whole episode.
+  const level = data.recheck === true ? (epSnap.get("study.level") as CefrLevel | undefined) : r.level;
   if (!level) throw new HttpsError("failed-precondition", "Set your level for this language first.");
   return { ...r, level };
 }
@@ -162,6 +185,7 @@ async function studyRequest(uid: string, episodeId: string, language: string, re
     language,
     level: level && CEFR_LEVELS.includes(level) ? level : undefined,
     segments,
+    recognised: segSnap.get("source") === "asr",
     nonce: retry ? `/${Date.now()}` : "",
   };
 }
@@ -187,7 +211,7 @@ async function linkDone(r: StudyRequest, segments: { text: string }[]): Promise<
   const link: string[] = [];
   items.forEach((it, i) => {
     const d = snaps[i].data();
-    if (!isDone(d, r.level)) {
+    if (!isDone(d, r.level, r.recognised)) {
       missing.push(it);
       return;
     }
@@ -262,17 +286,26 @@ export const studyChunk = onTaskDispatched<StudyChunkTask>(
   async (req) => {
     const { uid, episodeId, language, level, items } = req.data;
     try {
-      const snaps = await getAll(items.map((it) => phraseRef(uid, it.key)));
-      const todo = items.filter((_, i) => !isDone(snaps[i].data(), level));
-      const already = items.filter((_, i) => isDone(snaps[i].data(), level));
+      const segRef = db.doc(`users/${uid}/episodes/${episodeId}/data/segments`);
+      const segSnap = await segRef.get();
+      const segments = (segSnap.get("segments") ?? []) as SegmentText[];
+      const recognised = segSnap.get("source") === "asr";
+      // Phrases split, merged or corrected since this was queued aren't in the episode any more.
+      const present = new Set(segments.map((s) => phraseKey(language, s.text)));
+      const current = items.filter((it) => present.has(it.key));
+
+      const snaps = await getAll(current.map((it) => phraseRef(uid, it.key)));
+      const todo = current.filter((_, i) => !isDone(snaps[i].data(), level, recognised));
+      const already = current.filter((_, i) => isDone(snaps[i].data(), level, recognised));
+      const threads = new Map(current.map((it, i) => [it.key, (snaps[i].get("thread") ?? []) as ThreadEntry[]]));
 
       const batch = db.batch();
       for (const it of already) batch.update(phraseRef(uid, it.key), { episodeIds: FieldValue.arrayUnion(episodeId) });
+      await batch.commit();
 
       if (todo.length > 0) {
-        const segSnap = await db.doc(`users/${uid}/episodes/${episodeId}/data/segments`).get();
-        const segments = (segSnap.get("segments") ?? []) as { text: string }[];
-        const transcript = segments.map((s) => normalizePhrase(s.text)).join("\n");
+        // As it was heard, so that a batch's corrections don't stop the next one using the cached transcript.
+        const transcript = segments.map((s) => normalizePhrase(s.heard ?? s.text)).join("\n");
         const model = claudeModelId.value();
         const started = Date.now();
         const results = await studyPhrases({
@@ -281,29 +314,47 @@ export const studyChunk = onTaskDispatched<StudyChunkTask>(
           languageName: languageName(language),
           level,
           written: await isWritten(uid, episodeId),
+          recognised,
           transcript,
           phrases: todo.map((it) => it.text),
           known: await loadKnown(uid, language),
         });
         logger.info("Study batch done", { uid, episodeId, phrases: todo.length, ms: Date.now() - started });
+        const corrections = new Map<string, string>();
         todo.forEach((it, i) => {
-          batch.set(
-            phraseRef(uid, it.key),
-            {
-              lang: language,
-              text: it.text,
-              level,
-              ...results[i],
-              model,
-              episodeIds: FieldValue.arrayUnion(episodeId),
-              updatedAt: FieldValue.serverTimestamp(),
-            },
-            { merge: true },
-          );
+          const text = normalizePhrase(results[i].corrected);
+          if (text && text !== it.text) corrections.set(it.text, text);
+        });
+        // Together, so no phrase is ever without its material.
+        await db.runTransaction(async (tx) => {
+          const now = corrections.size > 0 ? await tx.get(segRef) : undefined;
+          todo.forEach((it, i) => {
+            const { corrected: _, ...study } = results[i];
+            const text = corrections.get(it.text) ?? it.text;
+            const thread = text === it.text ? [] : threads.get(it.key)!;
+            tx.set(
+              phraseRef(uid, phraseKey(language, text)),
+              {
+                lang: language,
+                text,
+                level,
+                ...study,
+                checked: recognised,
+                model,
+                ...(thread.length > 0 ? { thread: FieldValue.arrayUnion(...thread) } : {}),
+                episodeIds: FieldValue.arrayUnion(episodeId),
+                updatedAt: FieldValue.serverTimestamp(),
+              },
+              { merge: true },
+            );
+          });
+          if (now?.get("source") === "asr") {
+            tx.update(segRef, { segments: correctSegments(now.get("segments") as SegmentText[], corrections) });
+            // The library works these out again from the corrected words.
+            tx.update(episodeRef(uid, episodeId), { writingStats: FieldValue.delete() });
+          }
         });
       }
-      await batch.commit();
-
     } catch (err) {
       logger.error("Study batch failed", { uid, episodeId, err: String(err) });
       await recordError(uid, episodeId, err);

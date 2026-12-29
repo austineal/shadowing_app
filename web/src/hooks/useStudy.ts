@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isKnownNote, visibleNotes } from "../lib/notes";
-import { phraseKey, subscribeEpisodePhrases, subscribeKnownNotes } from "../lib/study";
+import { phraseKey, recheckTranscript, subscribeEpisodePhrases, subscribeKnownNotes } from "../lib/study";
 import { isVoiceStored, synthesize } from "../lib/tts/client";
 import type { Episode, KnownNote, PhraseStudy, Segment, StudyNote } from "../types";
 
@@ -49,6 +49,16 @@ export function useStudy(uid: string, episode: Episode, segments: Segment[], lan
     (i: number): PhraseStudy | undefined => (enabled ? phrases.get(keys[i]) : undefined),
     [enabled, phrases, keys],
   );
+
+  // Material made before Claude corrected misheard phrases only says so in a note: have those
+  // phrases done again, once per visit. Must match isDone in functions/src/study.ts.
+  const rechecked = useRef(false);
+  useEffect(() => {
+    if (!enabled || rechecked.current || episode.kind || episode.transcriptPath || !navigator.onLine) return;
+    if (!keys.some((k) => phrases.get(k)?.checked !== true && phrases.get(k)?.notes.some((n) => n.kind === "transcription"))) return;
+    rechecked.current = true;
+    void recheckTranscript(episode.id, language).catch((e: unknown) => console.error("Correcting the transcript failed", e));
+  }, [enabled, keys, phrases, episode.id, episode.kind, episode.transcriptPath, language]);
 
   const progress = useMemo(() => {
     const unique = new Set(keys);

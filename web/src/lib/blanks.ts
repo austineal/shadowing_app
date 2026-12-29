@@ -98,10 +98,17 @@ function regroup<T>(saved: T[], sentence: string, language: string, join: (parts
   });
 }
 
+/** Answers belong to blanks by position, so once a correction changes how many there are, they're void. */
+function fit<T>(saved: T[], sentence: string, language: string, join: (parts: T[]) => T): T[] {
+  if (saved.length === 0) return saved;
+  const fitted = regroup(saved, sentence, language, join);
+  return fitted.length === toBlanks(sentence, language).length ? fitted : [];
+}
+
 /** An episode's answers and hints for a sentence, fitted to its blanks. */
-export const savedAnswers = (saved: string[], sentence: string, language: string) => regroup(saved, sentence, language, (a) => a.join(""));
+export const savedAnswers = (saved: string[], sentence: string, language: string) => fit(saved, sentence, language, (a) => a.join(""));
 export const savedHints = (saved: number[], sentence: string, language: string) =>
-  regroup(saved, sentence, language, (h) => h.reduce((a, b) => a + b, 0));
+  fit(saved, sentence, language, (h) => h.reduce((a, b) => a + b, 0));
 
 export function toBlanks(sentence: string, language: string): Blank[] {
   const pieces =

@@ -31,6 +31,12 @@ describe("blanks", () => {
     expect(savedAnswers([], s, "ja")).toEqual([]);
   });
 
+  it("keeps answers when a correction swaps a word, and drops them when it changes how many there are", () => {
+    expect(savedAnswers(["un", "verre"], "Un verre.", "fr")).toEqual(["un", "verre"]);
+    expect(savedAnswers(["un", "verre"], "Un grand verre.", "fr")).toEqual([]);
+    expect(savedHints([0, 2], "Un grand verre.", "fr")).toEqual([]);
+  });
+
   it("marks what's typed so far", () => {
     expect(check("", "maison", true)).toBe("empty");
     expect(check("mai", "maison", true)).toBe("going");
