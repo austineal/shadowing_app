@@ -10,7 +10,7 @@ import { useDrills } from "../hooks/useDrills";
 import { useFolders, useSubscriptions } from "../hooks/useLibrary";
 import { signOut } from "../hooks/useAuth";
 import { coverageByEpisode, formatCoverage, type Coverage } from "../lib/drill/coverage";
-import { deleteEpisode, updateEpisode } from "../lib/episodes";
+import { deleteEpisode, fillWritingStats, updateEpisode } from "../lib/episodes";
 import { createFolder, deleteFolder, refreshStaleSubscriptions, renameFolder } from "../lib/library";
 import { buildLibraryTree, episodeLanguage, recentEpisodes, searchEpisodes, type LibraryNode } from "../lib/organise";
 import { formatBytes, formatDate, formatDuration } from "../lib/format";
@@ -109,6 +109,16 @@ export default function Library({ uid }: { uid: string }) {
     void storageUsage().then(setUsage);
     void savedAudioUrls().then(setSaved, () => undefined);
   }, [episodes?.length, storageTick]);
+
+  // Once per visit for each text without its numbers, so one that can't be read isn't tried over and over.
+  const filled = useRef(new Set<string>());
+  useEffect(() => {
+    for (const ep of episodes ?? []) {
+      if (ep.kind !== "writing" || ep.writingStats || filled.current.has(ep.id)) continue;
+      filled.current.add(ep.id);
+      void fillWritingStats(uid, ep).catch((e: unknown) => console.error("Working out a text's progress failed", e));
+    }
+  }, [episodes, uid]);
 
   // Look for new podcast episodes once per visit; stale feeds only, so quick back-and-forth costs nothing.
   const refreshed = useRef(false);
@@ -464,7 +474,7 @@ function EpisodeRow({ ep, place, ctx }: { ep: Episode; place?: string; ctx: Tree
           {ep.kind === "deck" && ep.cardCount ? (
             <span>Deck · {ep.cardCount} cards</span>
           ) : ep.kind === "writing" ? (
-            <span>Writing{ep.writingStats?.written ? ` · ${formatStats(ep.writingStats)}` : ""}</span>
+            <span>Writing{ep.writingStats ? ` · ${formatStats(ep.writingStats)}` : ""}</span>
           ) : ep.durationSec ? (
             <span>{formatDuration(ep.durationSec)}</span>
           ) : null}
@@ -589,7 +599,7 @@ function ContinueStrip({ episodes }: { episodes: Episode[] }) {
         {episodes.map((ep) => (
           <Link key={ep.id} to={`/episode/${ep.id}`} className="continue-card" title={ep.title}>
             <span className="name">{ep.title}</span>
-            <span className="small muted">{ep.feedTitle || languageLabel(episodeLanguage(ep))}</span>
+            <span className="small muted">{ep.writingStats ? formatStats(ep.writingStats) : ep.feedTitle || languageLabel(episodeLanguage(ep))}</span>
           </Link>
         ))}
       </div>
