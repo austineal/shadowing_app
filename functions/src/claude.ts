@@ -89,6 +89,22 @@ const SCHEMA = {
   },
 } as const;
 
+/** For a text the learner reads and then writes back from the English, rather than a podcast. */
+function writtenInstructions(languageName: string): string {
+  return `You are helping an English speaker study a written ${languageName} text. They read it with your translation and notes, then write the ${languageName} back from your English alone. The full text is below, a sentence per line. You will be given a batch of its sentences, along with the learner's CEFR level, and you return study material for each one.
+
+For each sentence:
+- translation: natural English that a learner could turn back into this ${languageName} sentence. Read it in the context of the surrounding text, and where two English wordings are equally natural, choose the one closer to the original's structure and word choice. Do not add brackets, explanations or alternatives.
+- literal: a word-for-word rendering when it shows how the ${languageName} is built in a way the translation hides. Otherwise an empty string.
+- notes: explanations of what a learner at the given level would probably not understand, or not manage to produce themselves: grammar above their level, idioms and fixed expressions, word choice, spelling changes and mutations, and cultural references. Pitch each explanation at the learner's level, in English, in one to three sentences, and set its level to the CEFR level at which learners usually meet that point. Leave out anything below the learner's level; an empty list is the right answer for many sentences. Explain a recurring point only where it first occurs. Never use the "transcription" kind.
+- span in each note must be copied exactly from the sentence.
+
+Return one entry per sentence, with the id it was given.
+
+<transcript>
+`;
+}
+
 function instructions(languageName: string): string {
   return `You are helping an English speaker study a ${languageName} podcast by shadowing it phrase by phrase: they hear a phrase, repeat it aloud, then move on. The full transcript is below. You will be given a batch of phrases from it, along with the learner's CEFR level, and you return study material for each phrase.
 
@@ -109,6 +125,8 @@ export interface StudyRequest {
   model: string;
   languageName: string;
   level: CefrLevel;
+  /** A written text to be written back, rather than a transcript of speech. */
+  written: boolean;
   /** Full episode transcript, one phrase per line. Identical across batches so it caches. */
   transcript: string;
   phrases: string[];
@@ -163,7 +181,7 @@ export async function studyPhrases(req: StudyRequest): Promise<PhraseStudy[]> {
     effort: "medium",
     schema: SCHEMA,
     system: [
-      { type: "text", text: instructions(req.languageName) },
+      { type: "text", text: req.written ? writtenInstructions(req.languageName) : instructions(req.languageName) },
       { type: "text", text: `${req.transcript}\n</transcript>`, cache_control: { type: "ephemeral" } },
       // After the cache breakpoint, so marking a point known doesn't invalidate the transcript.
       ...(req.known.length > 0 ? [{ type: "text" as const, text: knownBlock(req.known) }] : []),
@@ -197,6 +215,8 @@ interface ExplainRequest {
   model: string;
   languageName: string;
   level: CefrLevel;
+  /** See StudyRequest. */
+  written: boolean;
   phrase: string;
   translation: string;
   /** Neighbouring transcript lines, with the phrase itself in place. */
@@ -231,7 +251,7 @@ ${req.context}`;
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       output_config: { effort: "medium" },
-      system: `You are a patient ${req.languageName} tutor. An English speaker at CEFR ${req.level} is shadowing a podcast phrase by phrase and has a question about one phrase. Answer in English, pitched at their level, in a short paragraph or two unless they ask for more. Short ${req.languageName} examples with English translations help. Write plain text with blank lines between paragraphs: no headings, bold or bullet markup.`,
+      system: `You are a patient ${req.languageName} tutor. An English speaker at CEFR ${req.level} is ${req.written ? "studying a written text sentence by sentence" : "shadowing a podcast phrase by phrase"} and has a question about one phrase. Answer in English, pitched at their level, in a short paragraph or two unless they ask for more. Short ${req.languageName} examples with English translations help. Write plain text with blank lines between paragraphs: no headings, bold or bullet markup.`,
       messages,
     })
     .finalMessage();

@@ -68,6 +68,11 @@ interface StudyChunkTask {
 const phraseRef = (uid: string, key: string) => db.doc(`users/${uid}/phrases/${key}`);
 const episodeRef = (uid: string, episodeId: string) => db.doc(`users/${uid}/episodes/${episodeId}`);
 
+/** Whether the episode is a text to write back (see createWriting in web/src/lib/episodes.ts). */
+async function isWritten(uid: string, episodeId: string): Promise<boolean> {
+  return (await episodeRef(uid, episodeId).get()).get("kind") === "writing";
+}
+
 async function getAll(refs: DocumentReference[]) {
   const out = [];
   for (const c of chunk(refs, 300)) out.push(...(await db.getAll(...c)));
@@ -274,6 +279,7 @@ export const studyChunk = onTaskDispatched<StudyChunkTask>(
           model,
           languageName: languageName(language),
           level,
+          written: await isWritten(uid, episodeId),
           transcript,
           phrases: todo.map((it) => it.text),
           known: await loadKnown(uid, language),
@@ -366,6 +372,7 @@ export const explainPhrase = onCall(
         model: claudeModelId.value(),
         languageName: languageName(p.lang as string),
         level: p.level as CefrLevel,
+        written: await isWritten(uid, episodeId),
         phrase: p.text as string,
         translation: p.translation as string,
         context,

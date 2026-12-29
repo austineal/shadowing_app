@@ -390,6 +390,23 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 14px 0; }
 .empty .steps { text-align: left; max-width: 360px; margin: 14px auto 18px; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
 .study-offer { padding: 12px 14px; border-bottom: 1px solid var(--border); background: var(--bg-elev); }
 
+/* Writing back a text */
+.seg .written, .seg .translation { display: block; min-height: 0; }
+.seg .written { color: var(--text); }
+.seg:disabled { opacity: 1; }
+.writing { display: flex; flex-direction: column; gap: 12px; }
+.blanks { line-height: 2.1; white-space: pre-wrap; }
+.blanks > span { overflow-wrap: anywhere; }
+.blank {
+  max-width: 100%; margin: 0 1.5px; padding: 1px 2px; text-align: center; border: 0; border-bottom: 3px solid var(--mark, var(--text-dim));
+  border-radius: 6px 6px 0 0; background: color-mix(in srgb, var(--mark, var(--border)) 18%, transparent); color: var(--mark, var(--text)); outline: none;
+}
+.blank:focus { box-shadow: 0 0 0 2px var(--accent); }
+/* The line's style tells the marks apart without the colour. */
+.blank.going, .blank.match { --mark: var(--ok); }
+.blank.near { --mark: var(--warn); border-bottom-style: dashed; }
+.blank.wrong { --mark: var(--danger); border-bottom-style: double; }
+
 /* Fingers need bigger targets than a mouse. */
 @media (pointer: coarse) {
   .btn.small, .input.compact, .modes select.input, .field-row select.input, .excerpt-schedule, .lang-card .level-select, .schedule-name { min-height: 40px; }

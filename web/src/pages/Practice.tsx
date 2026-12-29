@@ -38,6 +38,7 @@ import { OfflineButton } from "../components/OfflineButton";
 import { Info } from "../components/Info";
 import { PassageLabel } from "../components/PassageMap";
 import { StudySection } from "../components/StudySection";
+import Writing from "./Writing";
 import { Sheet } from "../components/Sheet";
 import { PhraseStudyContent, PhraseStudySheet } from "../components/PhraseStudySheet";
 import { prepareStudy } from "../lib/study";
@@ -79,6 +80,7 @@ export default function Practice({ uid }: { uid: string }) {
     );
   }
   if (episode.status !== "ready") return <StatusView episode={episode} />;
+  if (episode.kind === "writing" && segDoc) return <Writing key={episode.id} uid={uid} episode={episode} segments={segDoc.segments} />;
   if (segDoc === null) return <Generate uid={uid} episode={episode} />;
   return <Player uid={uid} episode={episode} segDoc={segDoc} />;
 }
