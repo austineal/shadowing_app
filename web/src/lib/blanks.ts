@@ -129,3 +129,45 @@ export function hint(typed: string, word: string): string {
   while (n < letters.length && have[n] !== undefined && norm(have[n]) === norm(letters[n]) && (WORD.test(letters[n]) || have[n] === letters[n])) n++;
   return letters.slice(0, n + 1).join("");
 }
+
+/** How much of a text has been written, and how well. */
+export interface WritingStats {
+  /** Words written so far, right or not. */
+  written: number;
+  total: number;
+  /** Average score of the words written, 0 to 1. */
+  score: number;
+}
+
+/**
+ * A word's score, 0 to 1: full marks when right, half when nearly right, none when wrong. Each hint
+ * takes off one letter's share, so a word that hints spelled out scores nothing.
+ */
+export function wordScore(typed: string, word: string, hints: number): number {
+  const mark = check(typed, word, false);
+  const base = mark === "match" ? 1 : mark === "near" ? 0.5 : 0;
+  return base * Math.max(0, 1 - hints / Array.from(word).length);
+}
+
+/** Adds up a text from its sentences. The word being typed (`active`) waits until it's right or left. */
+export function writingStats(
+  sentences: { blanks: Blank[]; answers?: string[]; hints?: number[]; active?: number }[],
+): WritingStats {
+  let [written, total, sum] = [0, 0, 0];
+  for (const { blanks, answers = [], hints = [], active } of sentences) {
+    total += blanks.length;
+    blanks.forEach(({ word }, i) => {
+      const mark = check(answers[i] ?? "", word, false);
+      if (mark === "empty" || (i === active && mark !== "match")) return;
+      written++;
+      sum += wordScore(answers[i], word, hints[i] ?? 0);
+    });
+  }
+  return { written, total, score: written ? sum / written : 0 };
+}
+
+/** "12 of 48 words · Score 86%". Rounded down, so only a perfect text says 100%. */
+export function formatStats({ written, total, score }: WritingStats): string {
+  const words = `${written} of ${total} ${total === 1 ? "word" : "words"}`;
+  return written ? `${words} · Score ${Math.floor(score * 100 + 1e-6)}%` : words;
+}

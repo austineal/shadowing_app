@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { check, hint, splitSentences, toBlanks, typeInto } from "./blanks";
+import { check, formatStats, hint, splitSentences, toBlanks, typeInto, wordScore, writingStats } from "./blanks";
 
 const words = (s: string, lang: string) => toBlanks(s, lang).map((b) => b.word);
 
@@ -38,6 +38,27 @@ describe("blanks", () => {
     const ja = toBlanks("私は学生です。", "ja");
     const all = typeInto([], 0, "私は学生です。", ja, "ja");
     expect(all.answers.every((a, i) => check(a, ja[i].word, false) === "match")).toBe(true);
+  });
+
+  it("scores words, less for each hint", () => {
+    const scores = [0, 1, 2, 6, 9].map((h) => wordScore("maison", "maison", h));
+    expect(scores[0]).toBe(1);
+    expect(scores[1]).toBeCloseTo(5 / 6);
+    expect(scores[2]).toBeCloseTo(4 / 6);
+    expect(scores.slice(3)).toEqual([0, 0]);
+    expect(wordScore("ete", "été", 0)).toBe(0.5);
+    expect(wordScore("voiture", "maison", 0)).toBe(0);
+  });
+
+  it("adds up progress and score", () => {
+    const blanks = toBlanks("Il pleut beaucoup.", "fr");
+    const rest = { blanks: toBlanks("Tu viens ?", "fr") };
+    const of = (s: object) => formatStats(writingStats([{ blanks, ...s }, rest]));
+    expect(of({})).toBe("0 of 5 words");
+    expect(of({ answers: ["Il", "", ""] })).toBe("1 of 5 words · Score 100%");
+    expect(of({ answers: ["Il", "neige", ""] })).toBe("2 of 5 words · Score 50%");
+    expect(of({ answers: ["Il", "pl", ""], active: 1 })).toBe("1 of 5 words · Score 100%");
+    expect(of({ answers: ["Il", "pleut", ""], hints: [0, 1], active: 1 })).toBe("2 of 5 words · Score 90%");
   });
 
   it("hints one letter at a time", () => {

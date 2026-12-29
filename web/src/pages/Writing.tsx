@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BackButton } from "../components/BackButton";
+import { Info } from "../components/Info";
 import { DrillNeedsStudy } from "../components/DrillNeedsStudy";
 import { PhraseStudySheet } from "../components/PhraseStudySheet";
 import { useAutosave } from "../hooks/useAutosave";
 import { useStudy } from "../hooks/useStudy";
-import { check, hint, toBlanks, typeInto, type Blank, type Mark } from "../lib/blanks";
+import { check, formatStats, hint, toBlanks, typeInto, writingStats, type Blank, type Mark } from "../lib/blanks";
 import { savePosition, updateEpisode } from "../lib/episodes";
 import { isCharBased } from "../lib/languages";
 import { prepareStudy } from "../lib/study";
@@ -12,6 +13,7 @@ import { DEFAULT_ENGLISH_VOICE } from "../lib/tts/client";
 import type { Episode, Segment } from "../types";
 
 type Drafts = NonNullable<Episode["writing"]>;
+type Hints = NonNullable<Episode["writingHints"]>;
 
 const MARK_LABEL: Record<Mark, string> = {
   empty: "blank",
@@ -30,38 +32,54 @@ export default function Writing({ uid, episode, segments }: { uid: string; episo
   const sentences = useMemo(() => segments.map((s) => toBlanks(s.text, language)), [segments, language]);
 
   const [drafts, setDrafts] = useState<Drafts>(episode.writing ?? {});
+  const [hints, setHints] = useState<Hints>(episode.writingHints ?? {});
   const [index, setIndex] = useState(Math.min(episode.lastSegmentIndex ?? 0, segments.length - 1));
   const [mode, setMode] = useState<"study" | "write">(episode.writing ? "write" : "study");
+  /** The blank being typed in, in the current sentence. */
+  const [active, setActive] = useState<number>();
   /** Sentence whose notes are open. */
   const [notes, setNotes] = useState<number>();
   /** Set once a sentence has been chosen, so opening the page doesn't bring up a phone's keyboard. */
   const [moved, setMoved] = useState(false);
   const [error, setError] = useState<string>();
 
-  useAutosave(drafts, 1000, (now, before) => {
-    // Only the sentences that changed, so another device's work on the rest is kept.
-    const patch = Object.fromEntries(Object.keys(now).filter((id) => now[id] !== before[id]).map((id) => [`writing.${id}`, now[id]]));
+  const stats = useMemo(
+    () =>
+      writingStats(
+        segments.map((s, i) => ({ blanks: sentences[i], answers: drafts[s.id], hints: hints[s.id], active: i === index ? active : undefined })),
+      ),
+    [segments, sentences, drafts, hints, index, active],
+  );
+
+  const save = (patch: Record<string, unknown>) =>
     void updateEpisode(uid, episode.id, patch).catch((e: unknown) => {
       console.error("Saving the writing failed", e);
       setError("Your latest changes couldn't be saved.");
     });
-  });
+  // Only the sentences that changed, so another device's work on the rest is kept.
+  const changed = (field: string, now: Drafts | Hints, before: Drafts | Hints) =>
+    Object.fromEntries(Object.keys(now).filter((id) => now[id] !== before[id]).map((id) => [`${field}.${id}`, now[id]]));
+  useAutosave(drafts, 1000, (now, before) => save(changed("writing", now, before)));
+  useAutosave(hints, 1000, (now, before) => save(changed("writingHints", now, before)));
+  // As text, so it's saved only when the numbers change.
+  useAutosave(JSON.stringify(stats), 1000, (now) => save({ writingStats: JSON.parse(now) }));
   useAutosave(index, 1000, (i) => void savePosition(uid, episode.id, i).catch(() => undefined));
 
   const go = (i: number) => {
     setMoved(true);
+    setActive(undefined);
     setIndex(i);
   };
   const done = useMemo(() => segments.map((s, i) => allMatch(sentences[i], drafts[s.id])), [segments, sentences, drafts]);
-  const doneCount = done.filter(Boolean).length;
   const { total, done: translated } = study.progress;
   /** Stands in for English that isn't there; the reason is kept in the episode's study.error. */
   const noEnglish = episode.study?.error ? "No translation yet" : "Translating…";
   const sheet = notes === undefined ? undefined : study.phraseAt(notes);
 
   const startOver = () => {
-    if (!confirm("Clear everything you've written for this text?")) return;
+    if (!confirm("Clear everything you've written for this text, and its score?")) return;
     setDrafts(Object.fromEntries(segments.map((s) => [s.id, []])));
+    setHints(Object.fromEntries(segments.map((s) => [s.id, []])));
     go(0);
   };
 
@@ -70,11 +88,6 @@ export default function Writing({ uid, episode, segments }: { uid: string; episo
       <header className="topbar">
         <BackButton fallback="/" />
         <h1>{episode.title}</h1>
-        {mode === "write" && (
-          <span className="small muted">
-            {doneCount} / {segments.length}
-          </span>
-        )}
       </header>
       {study.enabled ? (
         <div className="tabs">
@@ -109,6 +122,21 @@ export default function Writing({ uid, episode, segments }: { uid: string; episo
       )}
       {error && <p className="section small error">{error}</p>}
 
+      {study.enabled && mode === "write" && (
+        <div className="writing-stats">
+          <div className="progress" aria-hidden>
+            <div style={{ width: `${(100 * stats.written) / Math.max(1, stats.total)}%` }} />
+          </div>
+          <span className="small muted">
+            {formatStats(stats)}
+            <Info>
+              The score is the average of the words written so far. A word that's right counts in full, one that's nearly right
+              counts half, and a wrong one counts nothing. Each hint takes off one letter's share of the word.
+            </Info>
+          </span>
+        </div>
+      )}
+
       <div className="transcript">
         {segments.map((s, i) => {
           const english = study.phraseAt(i)?.translation;
@@ -139,6 +167,9 @@ export default function Writing({ uid, episode, segments }: { uid: string; episo
               language={language}
               answers={drafts[s.id] ?? []}
               onChange={(a) => setDrafts((d) => ({ ...d, [s.id]: a }))}
+              onHint={(k) => setHints((h) => ({ ...h, [s.id]: sentences[i].map((_, j) => (h[s.id]?.[j] ?? 0) + (j === k ? 1 : 0)) }))}
+              active={active}
+              setActive={setActive}
               done={done[i]}
               focus={moved}
               onNotes={() => setNotes(i)}
@@ -146,7 +177,7 @@ export default function Writing({ uid, episode, segments }: { uid: string; episo
             />
           );
         })}
-        {mode === "write" && study.enabled && Object.values(drafts).some((a) => a.some(Boolean)) && (
+        {mode === "write" && study.enabled && [...Object.values(drafts), ...Object.values(hints)].some((a) => a.some(Boolean)) && (
           <button className="btn small ghost" onClick={startOver}>
             Start over
           </button>
@@ -167,15 +198,18 @@ function Sentence(props: {
   language: string;
   answers: string[];
   onChange: (answers: string[]) => void;
+  /** A hint was given for this blank. */
+  onHint: (blank: number) => void;
+  active: number | undefined;
+  setActive: (blank: number | undefined) => void;
   done: boolean;
   /** Start in the first blank still to do. */
   focus: boolean;
   onNotes: () => void;
   onNext?: () => void;
 }) {
-  const { blanks, language, answers, onChange, done, onNext } = props;
+  const { blanks, language, answers, onChange, active, setActive, done, onNext } = props;
   const box = useRef<HTMLDivElement>(null);
-  const [active, setActive] = useState<number>();
   /** The blank an input method is composing in. */
   const [composing, setComposing] = useState<number>();
   // What an input method shows before it's confirmed (kana, jamo) isn't the answer yet. Phone
@@ -203,6 +237,7 @@ function Sentence(props: {
     const k = active !== undefined && check(answers[active] ?? "", blanks[active].word, false) !== "match" ? active : unfinished();
     if (k < 0) return;
     onChange(blanks.map((b, j) => (j === k ? hint(answers[k] ?? "", b.word) : (answers[j] ?? ""))));
+    props.onHint(k);
     focusBlank(k);
   };
 

@@ -395,6 +395,7 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 14px 0; }
 .seg .written, .seg .translation { display: block; min-height: 0; }
 .seg .written { color: var(--text); }
 .seg:disabled { opacity: 1; }
+.writing-stats { padding: 12px 14px 4px; display: flex; flex-direction: column; gap: 6px; }
 .writing { display: flex; flex-direction: column; gap: 12px; }
 .blanks { line-height: 2.1; white-space: pre-wrap; }
 .blanks > span { overflow-wrap: anywhere; }

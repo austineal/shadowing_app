@@ -14,6 +14,7 @@ import { deleteEpisode, updateEpisode } from "../lib/episodes";
 import { createFolder, deleteFolder, refreshStaleSubscriptions, renameFolder } from "../lib/library";
 import { buildLibraryTree, episodeLanguage, recentEpisodes, searchEpisodes, type LibraryNode } from "../lib/organise";
 import { formatBytes, formatDate, formatDuration } from "../lib/format";
+import { formatStats } from "../lib/blanks";
 import { languageLabel } from "../lib/languages";
 import { isSaved, savedAudioUrls, storageUsage, useOnline } from "../lib/offline";
 import type { Episode, Folder, Subscription } from "../types";
@@ -463,7 +464,7 @@ function EpisodeRow({ ep, place, ctx }: { ep: Episode; place?: string; ctx: Tree
           {ep.kind === "deck" && ep.cardCount ? (
             <span>Deck · {ep.cardCount} cards</span>
           ) : ep.kind === "writing" ? (
-            <span>Writing</span>
+            <span>Writing{ep.writingStats?.written ? ` · ${formatStats(ep.writingStats)}` : ""}</span>
           ) : ep.durationSec ? (
             <span>{formatDuration(ep.durationSec)}</span>
           ) : null}
