@@ -1,5 +1,5 @@
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useParams, useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { BackButton, useBeforeLeave } from "../components/BackButton";
 import { useEpisode, useSegmentsDoc } from "../hooks/useEpisode";
 import { useDrills, useExcerptSuggestions, useNow } from "../hooks/useDrills";
@@ -20,6 +20,7 @@ import {
   savePosition,
   saveTranscript,
   setDeckLanguage,
+  updateEpisode,
   updateSegmentList,
   videoUrl,
 } from "../lib/episodes";
@@ -60,6 +61,7 @@ export default function Practice({ uid }: { uid: string }) {
   const { id = "" } = useParams();
   const { episode, error: epError } = useEpisode(uid, id);
   const { segDoc, error: segError } = useSegmentsDoc(uid, id);
+  const [searchParams] = useSearchParams();
 
   if (epError || segError) {
     return <Shell title="Error">{<p className="error section">{epError ?? segError}</p>}</Shell>;
@@ -81,7 +83,11 @@ export default function Practice({ uid }: { uid: string }) {
     );
   }
   if (episode.status !== "ready") return <StatusView episode={episode} />;
-  if (episode.kind === "writing" && segDoc) return <Writing key={episode.id} uid={uid} episode={episode} segments={segDoc.segments} />;
+  const language = effectiveLanguage(episode);
+  // ?write opens the writing of an episode with audio, so Back returns to its player.
+  if (segDoc && (episode.kind === "writing" || (episode.writingOn && searchParams.has("write") && language !== "auto"))) {
+    return <Writing key={episode.id} uid={uid} episode={episode} segments={segDoc.segments} language={language} />;
+  }
   if (segDoc === null) return <Generate uid={uid} episode={episode} />;
   return <Player uid={uid} episode={episode} segDoc={segDoc} />;
 }
@@ -381,8 +387,12 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
     await persistSegments(next, i).catch((e) => setNotice(e instanceof Error ? e.message : String(e)));
   };
 
+  const rebuildLoses = episode.writing
+    ? "Manual splits and merges, and everything you've written, will be lost."
+    : "Manual splits and merges will be lost.";
+
   const onRegenerate = async (maxPhraseSec: number) => {
-    if (!confirm("Rebuild all phrases? Manual splits and merges will be lost.")) return;
+    if (!confirm(`Rebuild all phrases? ${rebuildLoses}`)) return;
     setBusy("regen");
     setSheetError(undefined);
     try {
@@ -401,7 +411,7 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
   };
 
   const onAttachTranscript = async (text: string) => {
-    if (!confirm("Rebuild all phrases from this transcript? Manual splits and merges will be lost.")) return;
+    if (!confirm(`Rebuild all phrases from this transcript? ${rebuildLoses}`)) return;
     setBusy("transcript");
     setSheetError(undefined);
     try {
@@ -424,7 +434,7 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
       !confirm(
         isDeck
           ? `Change this deck's language to ${label}? It leaves its folder, and study mode is turned off.`
-          : `Transcribe this episode again as ${label}? Its phrases are rebuilt, so splits and merges are lost. It leaves its folder, and study mode is turned off.`,
+          : `Transcribe this episode again as ${label}? Its phrases are rebuilt, so splits, merges and anything you've written are lost. It leaves its folder, and study mode is turned off.`,
       )
     )
       return;
@@ -544,6 +554,11 @@ function Player({ uid, episode, segDoc }: { uid: string; episode: Episode; segDo
           >
             + Drill
           </button>
+        )}
+        {episode.writingOn && language !== "auto" && !editing && (
+          <Link className="btn small" to="?write" title="Write it back from its English">
+            Write
+          </Link>
         )}
         {editing && (
           <button className="btn small primary" onClick={() => setEditing(false)}>
@@ -1015,6 +1030,21 @@ function SettingsSheet(props: {
           {props.error}
         </p>
       )}
+
+      <hr />
+      <label className="row">
+        <input
+          type="checkbox"
+          checked={!!props.episode.writingOn}
+          disabled={props.language === "auto"}
+          onChange={(e) => void updateEpisode(props.uid, props.episode.id, { writingOn: e.target.checked }).catch(() => undefined)}
+        />
+        Writing
+        <Info>
+          Adds a Write button at the top, to write each {props.episode.kind === "deck" ? "card" : "phrase"} back from its English. Turning
+          it off keeps what you've written.
+        </Info>
+      </label>
 
       <hr />
       <h2>Study</h2>

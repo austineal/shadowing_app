@@ -46,6 +46,9 @@ export function episodeLanguage(ep: Pick<Episode, "language" | "detectedLanguage
   return normalizeLanguageCode(code) ?? "unknown";
 }
 
+/** Whether an episode can be written back: a text for writing, or audio with writing turned on. */
+export const hasWriting = (ep: Pick<Episode, "kind" | "writingOn">) => ep.kind === "writing" || !!ep.writingOn;
+
 /** When an episode was last practised (0 = never). Those left partway before `practicedAt` was recorded go by their last change. */
 function practicedMs(ep: Episode): number {
   if (ep.practicedAt === null) return Infinity; // being saved right now

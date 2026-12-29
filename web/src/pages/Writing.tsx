@@ -25,15 +25,15 @@ const MARK_LABEL: Record<Mark, string> = {
 
 const allMatch = (blanks: Blank[], answers: string[] = []) => blanks.every((b, i) => check(answers[i] ?? "", b.word, false) === "match");
 
-/** A written text: read it with its translation and notes, then write it back from the English. */
-export default function Writing({ uid, episode, segments }: { uid: string; episode: Episode; segments: Segment[] }) {
-  const { language } = episode;
+/** Writing practice for a text, or audio with writing turned on: read it with its translation and notes, then write it back from the English. */
+export default function Writing({ uid, episode, segments, language }: { uid: string; episode: Episode; segments: Segment[]; language: string }) {
+  const position = episode.kind === "writing" ? "lastSegmentIndex" : "writingIndex";
   const study = useStudy(uid, episode, segments, language, DEFAULT_ENGLISH_VOICE);
   const sentences = useMemo(() => segments.map((s) => toBlanks(s.text, language)), [segments, language]);
 
   const [drafts, setDrafts] = useState<Drafts>(episode.writing ?? {});
   const [hints, setHints] = useState<Hints>(episode.writingHints ?? {});
-  const [index, setIndex] = useState(Math.min(episode.lastSegmentIndex ?? 0, segments.length - 1));
+  const [index, setIndex] = useState(Math.min(episode[position] ?? 0, segments.length - 1));
   const [mode, setMode] = useState<"study" | "write">(episode.writing ? "write" : "study");
   /** The blank being typed in, in the current sentence. */
   const [active, setActive] = useState<number>();
@@ -63,7 +63,7 @@ export default function Writing({ uid, episode, segments }: { uid: string; episo
   useAutosave(hints, 1000, (now, before) => save(changed("writingHints", now, before)));
   // As text, so it's saved only when the numbers change.
   useAutosave(JSON.stringify(stats), 1000, (now) => save({ writingStats: JSON.parse(now) }));
-  useAutosave(index, 1000, (i) => void savePosition(uid, episode.id, i).catch(() => undefined));
+  useAutosave(index, 1000, (i) => void savePosition(uid, episode.id, i, position).catch(() => undefined));
 
   const go = (i: number) => {
     setMoved(true);
@@ -139,10 +139,10 @@ export default function Writing({ uid, episode, segments }: { uid: string; episo
 
       <div className="transcript">
         {segments.map((s, i) => {
-          const english = study.phraseAt(i)?.translation;
+          const english = study.phraseAt(i)?.translation ?? s.english;
           if (mode === "study" || !study.enabled) {
             return (
-              <button key={s.id} className="seg" lang={language} disabled={!english} onClick={() => setNotes(i)}>
+              <button key={s.id} className="seg" lang={language} disabled={!study.phraseAt(i)} onClick={() => setNotes(i)}>
                 <span className="written">{s.text}</span>
                 {english && (
                   <span className="translation" lang="en">
@@ -177,7 +177,7 @@ export default function Writing({ uid, episode, segments }: { uid: string; episo
             />
           );
         })}
-        {mode === "write" && study.enabled && [...Object.values(drafts), ...Object.values(hints)].some((a) => a.some(Boolean)) && (
+        {mode === "write" && study.enabled && segments.some((s) => drafts[s.id]?.some(Boolean) || hints[s.id]?.some(Boolean)) && (
           <button className="btn small ghost" onClick={startOver}>
             Start over
           </button>
