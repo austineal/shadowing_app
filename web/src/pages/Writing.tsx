@@ -35,6 +35,13 @@ export default function Writing({ uid, episode, segments, language }: { uid: str
     Object.fromEntries(segments.filter((s) => saved[s.id]).map((s) => [s.id, fit(saved[s.id], s.text, language)]));
   const [drafts, setDrafts] = useState<Drafts>(() => fitted(episode.writing, savedAnswers));
   const [hints, setHints] = useState<Hints>(() => fitted(episode.writingHints, savedHints));
+  // A misheard phrase can be corrected while this is open.
+  const [fittedTo, setFittedTo] = useState(segments);
+  if (fittedTo !== segments) {
+    setFittedTo(segments);
+    setDrafts(fitted(drafts, savedAnswers));
+    setHints(fitted(hints, savedHints));
+  }
   const [index, setIndex] = useState(Math.min(episode[position] ?? 0, segments.length - 1));
   const [mode, setMode] = useState<"study" | "write">(episode.writing ? "write" : "study");
   /** The blank being typed in, in the current sentence. */

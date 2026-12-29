@@ -65,7 +65,7 @@ export async function setStudyLevel(uid: string, language: string, level: CefrLe
 }
 
 const prepareStudyFn = httpsCallable<
-  { episodeId: string; language: string; retry?: boolean },
+  { episodeId: string; language: string; retry?: boolean; recheck?: boolean },
   { total: number; missing: number }
 >(functions, "prepareStudy");
 
@@ -75,6 +75,11 @@ const prepareStudyFn = httpsCallable<
  */
 export async function prepareStudy(episodeId: string, language: string, retry = false) {
   return (await prepareStudyFn({ episodeId, language, retry })).data;
+}
+
+/** Redoes the phrases studied before misheard ones were corrected, at the level the episode was studied for. */
+export async function recheckTranscript(episodeId: string, language: string) {
+  await prepareStudyFn({ episodeId, language, recheck: true });
 }
 
 export type ExplainMode = "detail" | "different" | "question";

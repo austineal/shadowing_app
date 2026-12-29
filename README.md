@@ -42,7 +42,9 @@ Study mode (translations, notes, English audio) is stored per phrase *text*, not
 per segment, so it survives splits and merges: `users/{uid}/phrases/{key}`, where
 `key` hashes the language and normalised text (`phraseKey` in
 `functions/src/study.ts` and `web/src/lib/study.ts`, which must stay in sync). Each
-phrase doc lists the `episodeIds` that use it. The learner's level per language
+phrase doc lists the `episodeIds` that use it. Where speech recognition misheard
+a phrase, Claude's correction replaces it in the episode's segments (the original is
+kept as `heard`); supplied transcripts, texts and decks are never rewritten. The learner's level per language
 is in `users/{uid}/prefs/study`. English translation audio is generated on the
 device with Piper voices (`web/src/lib/piper`, `web/src/lib/tts`); voice models
 are downloaded once into Cache Storage.

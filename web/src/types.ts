@@ -106,6 +106,8 @@ export interface PhraseStudy {
   translation: string;
   literal: string;
   notes: StudyNote[];
+  /** Claude has been asked to correct the text. Absent from material made before it was. */
+  checked?: boolean;
   episodeIds: string[];
   /** Follow-up questions and Claude's answers, oldest first. */
   thread?: ThreadEntry[];
@@ -326,6 +328,8 @@ export interface Segment {
   start: number;
   end: number;
   text: string;
+  /** What speech recognition made of it, where Claude has corrected `text` (see studyChunk). */
+  heard?: string;
   /** Deck cards: the English from the deck, and where its English audio lies. */
   english?: string;
   enStart?: number;
