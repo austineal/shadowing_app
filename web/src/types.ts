@@ -34,8 +34,6 @@ export interface Episode {
   feedUrl?: string | null;
   /** User folder the episode is filed in (null/absent = unfiled). */
   folderId?: string | null;
-  /** Hidden from the library tree; search and the podcast's feed still find it. */
-  archived?: boolean;
   /** Empty for kind "writing". */
   audioPath: string;
   /** A video episode's video, watched in the practice player; audioPath is its audio track, extracted by the transcription function. */
