@@ -27,13 +27,12 @@ function shape(nodes: LibraryNode[]): unknown {
   return nodes.map((n) => [`${n.label} (${n.count})`, n.episodes.map((e) => e.id), shape(n.children)]);
 }
 
-it("lists the episodes practised most recently, leaving out unopened, archived and unready ones", () => {
+it("lists the episodes practised most recently, leaving out unopened and unready ones", () => {
   const at = (ms: number) => ({ toMillis: () => ms }) as Episode["updatedAt"];
   const list = [
     ep("renamed, never practised", { updatedAt: at(99) }),
     ep("old, partway", { updatedAt: at(10), lastSegmentIndex: 4 }),
     ep("practised, then renamed", { practicedAt: at(5), updatedAt: at(90), lastSegmentIndex: 4 }),
-    ep("archived", { practicedAt: at(80), archived: true }),
     ep("transcribing", { practicedAt: at(80), status: "transcribing" }),
     ep("recent", { practicedAt: at(20) }),
     ep("saving", { practicedAt: null }),
@@ -61,11 +60,6 @@ describe("buildLibraryTree", () => {
   it("puts folders without a language under Other", () => {
     const tree = buildLibraryTree([], [{ id: "old", name: "Legacy", createdAt: null }]);
     expect(shape(tree)).toEqual([["Other (0)", [], [["Legacy (0)", [], []]]]]);
-  });
-
-  it("leaves archived episodes out", () => {
-    const tree = buildLibraryTree([ep("a", radioX), ep("b", { ...radioX, archived: true })], []);
-    expect(shape(tree)).toEqual([["French (1)", [], [["Radio X (1)", ["a"], []]]]]);
   });
 });
 

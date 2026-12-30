@@ -58,7 +58,7 @@ function practicedMs(ep: Episode): number {
 /** The episodes practised most recently, latest first. */
 export function recentEpisodes(episodes: Episode[], limit: number): Episode[] {
   return episodes
-    .filter((ep) => ep.status === "ready" && !ep.archived && practicedMs(ep) > 0)
+    .filter((ep) => ep.status === "ready" && practicedMs(ep) > 0)
     .sort((a, b) => (practicedMs(a) < practicedMs(b) ? 1 : -1))
     .slice(0, limit);
 }
@@ -89,7 +89,7 @@ function node(kind: LibraryNode["kind"], id: string, label: string, language: st
 const byLabel = (a: LibraryNode, b: LibraryNode) => a.label.localeCompare(b.label);
 
 /**
- * Places every episode exactly once, archived ones aside. A folder the user filed it in wins; otherwise it goes
+ * Places every episode exactly once. A folder the user filed it in wins; otherwise it goes
  * under its language, inside its podcast's node if it came from a feed. Folders appear under
  * their own language even when empty. Episodes keep the order they were given in.
  */
@@ -110,7 +110,6 @@ export function buildLibraryTree(episodes: Episode[], folders: Folder[]): Librar
   const shows = new Map<string, LibraryNode>();
 
   for (const ep of episodes) {
-    if (ep.archived) continue;
     const folder = ep.folderId ? folderNodes.get(ep.folderId) : undefined;
     if (folder) {
       folder.episodes.push(ep);
