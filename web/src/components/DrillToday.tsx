@@ -6,6 +6,7 @@ import { formatNext } from "../lib/drill/labels";
 import { learningDrill } from "../lib/drill/plan";
 import { prefetchDrillEnglish } from "../lib/drill/prefetch";
 import { drillVoice } from "../lib/drill/prepare";
+import { savedSession } from "../lib/drill/resume";
 import { isDue } from "../lib/drill/srs";
 import { drillScheduleKey, scheduleLabel } from "../lib/drill/schedules";
 import type { Drill, DrillPrefs, DrillSchedule, DrillSessionLog } from "../types";
@@ -114,13 +115,14 @@ export function DrillToday({
   return (
     <section className="drill-today">
       {rows.map((r) => (
-        <TodayRow key={r.key} row={r} now={now} />
+        <TodayRow key={r.key} row={r} now={now} resumable={!!savedSession(uid, r.key, now)} />
       ))}
     </section>
   );
 }
 
-function TodayRow({ row, now }: { row: Row; now: number }) {
+/** `resumable`: a session was interrupted today and can be carried on. */
+function TodayRow({ row, now, resumable }: { row: Row; now: number; resumable: boolean }) {
   const { key, label, schedule, availability: a, due, learning } = row;
   const work = due > 0 || !!learning;
   const detail =
@@ -155,7 +157,12 @@ function TodayRow({ row, now }: { row: Row; now: number }) {
           </Link>
         )}
       </div>
-      {work &&
+      {resumable ? (
+        <Link to={`/drill/${key}`} className="btn primary small">
+          Resume
+        </Link>
+      ) : (
+        work &&
         (a.due ? (
           <Link to={`/drill/${key}`} className="btn primary small">
             Start
@@ -167,7 +174,8 @@ function TodayRow({ row, now }: { row: Row; now: number }) {
               Extra session
             </Link>
           </div>
-        ))}
+        ))
+      )}
     </div>
   );
 }
