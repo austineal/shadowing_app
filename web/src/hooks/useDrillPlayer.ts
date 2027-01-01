@@ -36,6 +36,8 @@ export interface DrillAudioOptions {
   clips: Map<string, AudioBuffer>;
   /** Audio played either side of each phrase. */
   paddingSec: number;
+  /** Time already played, when carrying on an interrupted session. */
+  playedMs?: number;
 }
 
 interface Listener {
@@ -67,7 +69,7 @@ class DrillAudio {
   private raf = 0;
   private playing = false;
   private presses = 0;
-  private clock: PlayClock = { playedMs: 0 };
+  private clock: PlayClock;
   private readonly session: DrillSession;
   private readonly opts: DrillAudioOptions;
   private readonly on: Listener;
@@ -76,6 +78,7 @@ class DrillAudio {
     this.session = session;
     this.opts = opts;
     this.on = on;
+    this.clock = { playedMs: opts.playedMs ?? 0 };
   }
 
   /** Starts loading every episode's audio, so the first seek into each is quick. */

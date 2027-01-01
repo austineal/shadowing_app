@@ -10,9 +10,10 @@ import { useNow } from "../hooks/useDrills";
 import { synthesizeAll } from "../lib/drill/clips";
 import { bookedByDay, spreadReviews } from "../lib/drill/forecast";
 import { CUE_LABEL, REVIEW_LABEL, formatDay, formatMinutes, formatNext } from "../lib/drill/labels";
-import { frontier } from "../lib/drill/plan";
+import { frontier, type SessionPlan } from "../lib/drill/plan";
 import { prefetchDrillEnglish } from "../lib/drill/prefetch";
 import { prepareSession, type Prepared } from "../lib/drill/prepare";
+import { clearSession, savedSession, saveSession, stampOf, type SavedSession, type Tally } from "../lib/drill/resume";
 import { DrillSession, type Block, type LearnBlock, type SessionEvent } from "../lib/drill/session";
 import { learnedPassage, reviewedPassage } from "../lib/drill/srs";
 import { cueSize, type DrillOptions, type SessionPhrase, type Step } from "../lib/drill/steps";
@@ -26,12 +27,14 @@ import type { Drill, DrillSchedule, DrillSessionLog } from "../types";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-type Tally = Pick<DrillSessionLog, "reviewed" | "passed" | "learnedPhrases"> & { learnedPassages: number; learnedCards: number };
+const NO_TALLY: Tally = { reviewed: 0, passed: 0, learnedPhrases: 0, learnedPassages: 0, learnedCards: 0 };
 
 /** Saves each passage's result as the session reports it, and keeps the session log up to date. */
 class Recorder {
-  readonly tally: Tally = { reviewed: 0, passed: 0, learnedPhrases: 0, learnedPassages: 0, learnedCards: 0 };
+  readonly tally: Tally;
   private logId: string | null = null;
+  /** The log of the interrupted session being carried on, if any. */
+  private readonly resumedLog?: string;
   /** All the schedule's excerpts, as they stand. */
   private readonly drills: Map<string, Drill>;
   private readonly uid: string;
@@ -41,18 +44,28 @@ class Recorder {
   private readonly opts: DrillOptions;
   private readonly onTally: (t: Tally) => void;
 
-  constructor(uid: string, prepared: Prepared, onTally: (t: Tally) => void) {
+  constructor(uid: string, prepared: Prepared, saved: SavedSession | undefined, onTally: (t: Tally) => void) {
     this.uid = uid;
     this.language = prepared.language;
     this.key = prepared.key;
     this.drills = new Map(prepared.drills.map((d) => [d.id, d]));
     this.schedule = prepared.schedule;
     this.opts = prepared.opts;
+    this.tally = { ...(saved?.tally ?? NO_TALLY) };
+    this.resumedLog = saved?.logId;
     this.onTally = onTally;
   }
 
   start() {
-    this.logId ??= startSessionLog(this.uid, this.language, this.key, Date.now());
+    this.logId ??= this.resumedLog ?? startSessionLog(this.uid, this.language, this.key, Date.now());
+  }
+
+  /** Keeps the session's place on this device, in case the app is closed before it's over. */
+  savePlace(session: DrillSession, plan: SessionPlan, playedMs: number) {
+    if (!this.logId) return;
+    const state = session.state();
+    const stamp = stampOf([...this.drills.values()], plan.blocks, state.blockIndex);
+    saveSession(this.uid, this.key, { savedAt: Date.now(), plan, state, stamp, tally: this.tally, playedMs, logId: this.logId });
   }
 
   /** Marks the session as still going (or just ended) now. */
@@ -149,21 +162,42 @@ export default function DrillSessionPage({ uid }: { uid: string }) {
   return <SessionLoader key={schedule} uid={uid} scheduleKey={schedule} />;
 }
 
+interface Loaded {
+  prepared: Prepared;
+  /** The interrupted session that this carries on. */
+  saved?: SavedSession;
+}
+
+/** The schedule's interrupted session, if it can still be carried on; otherwise a new one. */
+async function loadSession(uid: string, key: string, learnAnyway: boolean): Promise<Loaded> {
+  const saved = learnAnyway ? undefined : savedSession(uid, key, Date.now());
+  if (saved) {
+    const prepared = await prepareSession(uid, key, Date.now(), { plan: saved.plan });
+    if (stampOf(prepared.drills, saved.plan.blocks, saved.state.blockIndex) === saved.stamp) return { prepared, saved };
+    // Offline, an excerpt may only be missing because its episode isn't saved here: keep the place for later.
+    if (!prepared.notSaved) clearSession(uid, key);
+  }
+  return { prepared: await prepareSession(uid, key, Date.now(), { learnAnyway }) };
+}
+
 function SessionLoader({ uid, scheduleKey }: { uid: string; scheduleKey: string }) {
-  const [prepared, setPrepared] = useState<Prepared>();
+  const [loaded, setLoaded] = useState<Loaded>();
+  const prepared = loaded?.prepared;
   const [error, setError] = useState<string>();
   /** Start a new passage even though its reviews won't fit in the coming week. */
   const [learnAnyway, setLearnAnyway] = useState(false);
+  /** Counts the times a new session was asked for instead of the interrupted one. */
+  const [restarts, setRestarts] = useState(0);
   useEffect(() => {
     let cancelled = false;
-    prepareSession(uid, scheduleKey, Date.now(), { learnAnyway }).then(
-      (p) => !cancelled && setPrepared(p),
+    loadSession(uid, scheduleKey, learnAnyway).then(
+      (l) => !cancelled && setLoaded(l),
       (e) => !cancelled && setError(message(e)),
     );
     return () => {
       cancelled = true;
     };
-  }, [uid, scheduleKey, learnAnyway]);
+  }, [uid, scheduleKey, learnAnyway, restarts]);
 
   const title = prepared ? `${scheduleLabel(prepared.key, prepared.schedule)} drill` : "Drill";
   if (error) {
@@ -185,12 +219,18 @@ function SessionLoader({ uid, scheduleKey }: { uid: string; scheduleKey: string 
   }
   return (
     <SessionView
-      key={String(learnAnyway)}
+      key={`${learnAnyway} ${restarts}`}
       uid={uid}
       prepared={prepared}
+      saved={loaded.saved}
       onLearnAnyway={() => {
-        setPrepared(undefined);
+        setLoaded(undefined);
         setLearnAnyway(true);
+      }}
+      onRestart={() => {
+        clearSession(uid, scheduleKey);
+        setLoaded(undefined);
+        setRestarts((n) => n + 1);
       }}
     />
   );
@@ -236,8 +276,14 @@ function shownPhrases(block: Block, step: Step, position: number): SessionPhrase
   return [];
 }
 
-function SessionView(props: { uid: string; prepared: Prepared; onLearnAnyway: () => void }) {
-  const { uid, prepared } = props;
+function SessionView(props: {
+  uid: string;
+  prepared: Prepared;
+  saved?: SavedSession;
+  onLearnAnyway: () => void;
+  onRestart: () => void;
+}) {
+  const { uid, prepared, saved } = props;
   const { plan, opts, language } = prepared;
   const title = `${scheduleLabel(prepared.key, prepared.schedule)} drill`;
   const voiceId = prepared.voice;
@@ -247,8 +293,8 @@ function SessionView(props: { uid: string; prepared: Prepared; onLearnAnyway: ()
   const [clips, setClips] = useState<Map<string, AudioBuffer> | undefined>(() => (needsVoice ? undefined : new Map()));
   const [made, setMade] = useState(0);
   const [note, setNote] = useState<string>();
-  const [tally, setTally] = useState<Tally>({ reviewed: 0, passed: 0, learnedPhrases: 0, learnedPassages: 0, learnedCards: 0 });
-  const [recorder] = useState(() => new Recorder(uid, prepared, setTally));
+  const [tally, setTally] = useState<Tally>(saved?.tally ?? NO_TALLY);
+  const [recorder] = useState(() => new Recorder(uid, prepared, saved, setTally));
 
   useEffect(() => {
     if (!needsVoice) return;
@@ -297,12 +343,12 @@ function SessionView(props: { uid: string; prepared: Prepared; onLearnAnyway: ()
   };
 
   const session = useMemo(
-    () => (clips ? new DrillSession(plan.blocks, opts, (e) => recorder.event(e)) : null),
-    [clips, plan, opts, recorder],
+    () => (clips ? new DrillSession(plan.blocks, opts, (e) => recorder.event(e), saved?.state) : null),
+    [clips, plan, opts, recorder, saved],
   );
   const audioOpts = useMemo<DrillAudioOptions | null>(
-    () => (clips ? { sources: prepared.sources, clips, paddingSec: opts.paddingSec } : null),
-    [clips, prepared.sources, opts.paddingSec],
+    () => (clips ? { sources: prepared.sources, clips, paddingSec: opts.paddingSec, playedMs: saved?.playedMs } : null),
+    [clips, prepared.sources, opts.paddingSec, saved],
   );
   const player = useDrillPlayer(session, audioOpts);
   const started = player.state !== "idle";
@@ -346,7 +392,7 @@ function SessionView(props: { uid: string; prepared: Prepared; onLearnAnyway: ()
           return false;
         }
       : player.state === "playing"
-        ? () => confirm("Stop this session? Everything finished so far is saved.")
+        ? () => confirm("Stop this session? You can resume it later today.")
         : undefined,
   );
 
@@ -358,6 +404,13 @@ function SessionView(props: { uid: string; prepared: Prepared; onLearnAnyway: ()
   useEffect(() => {
     if (player.state === "paused" || player.state === "finished") recorder.touch();
   }, [player.state, recorder]);
+
+  // Every step, press and pause redraws, so the place saved is never more than a step old.
+  useEffect(() => {
+    if (!session || player.state === "idle") return;
+    if (player.state === "finished") clearSession(uid, prepared.key);
+    else recorder.savePlace(session, plan, playedSeconds(player.clock, Date.now()) * 1000);
+  }, [session, player.state, player.current, player.clock, recorder, plan, uid, prepared.key]);
 
   // Once the session is over, get the English for the next one ready while the app is still open.
   useEffect(() => {
@@ -418,6 +471,7 @@ function SessionView(props: { uid: string; prepared: Prepared; onLearnAnyway: ()
   for (const b of plan.blocks) {
     if (b.kind === "learn" && b.cards) newCards.set(b.title, (newCards.get(b.title) ?? 0) + b.cards.length);
   }
+  const progress = cur ? Math.round(((cur.blockIndex + cur.unitIndex / cur.unitCount) / plan.blocks.length) * 100) : 0;
   const notSaved = prepared.notSaved > 0 && (
     <div className="drill-notice small">
       You're offline, so {prepared.notSaved} {prepared.notSaved === 1 ? "excerpt isn't" : "excerpts aren't"} included:{" "}
@@ -497,7 +551,7 @@ function SessionView(props: { uid: string; prepared: Prepared; onLearnAnyway: ()
           )}
           <div className="dock">
             <div className="progress">
-              <div style={{ width: `${Math.round(((cur.blockIndex + cur.unitIndex / cur.unitCount) / plan.blocks.length) * 100)}%` }} />
+              <div style={{ width: `${progress}%` }} />
             </div>
             {player.error && <p className="small error">{player.error}</p>}
             <div className="controls">
@@ -547,37 +601,45 @@ function SessionView(props: { uid: string; prepared: Prepared; onLearnAnyway: ()
         </div>
       ) : (
         <div className="section drill-ready">
-          <ul className="drill-plan">
-            {reviews > 0 && (
-              <li>
-                Review {reviews} {reviews === 1 ? "passage" : "passages"}
-                {plan.deferred > 0 && <span className="muted"> ({plan.deferred} more wait for a later session)</span>}
-              </li>
-            )}
-            {cardReviews > 0 && (
-              <li>
-                Review {cardReviews} {cardReviews === 1 ? "card" : "cards"}
-                {reviews === 0 && plan.deferred > 0 && <span className="muted"> ({plan.deferred} more wait for a later session)</span>}
-              </li>
-            )}
-            {[...newCards].map(([what, n]) => (
-              <li key={what}>
-                Learn {n} new {n === 1 ? "card" : "cards"} from {what}
-              </li>
-            ))}
-            {learning.map((b) => (
-              <li key={`${b.drillId}-${b.passage}`}>
-                Learn {b.passageTitle ? `“${b.passageTitle}” from ` : ""}
-                {b.title}, passage {b.passage + 1} of {b.passageCount}
-                <span className="muted">
-                  {b.from === b.to ? " (run-through only)" : ` (phrases ${b.from + 1}–${b.to}${b.wrapUp ? " and run-through" : ""})`}
-                </span>
-              </li>
-            ))}
-          </ul>
+          {saved && (
+            <p>
+              You stopped after {formatTime(saved.playedMs / 1000)}
+              {cur ? `, ${progress}% of the way through` : ""}.
+            </p>
+          )}
+          {!saved && (
+            <ul className="drill-plan">
+              {reviews > 0 && (
+                <li>
+                  Review {reviews} {reviews === 1 ? "passage" : "passages"}
+                  {plan.deferred > 0 && <span className="muted"> ({plan.deferred} more wait for a later session)</span>}
+                </li>
+              )}
+              {cardReviews > 0 && (
+                <li>
+                  Review {cardReviews} {cardReviews === 1 ? "card" : "cards"}
+                  {reviews === 0 && plan.deferred > 0 && <span className="muted"> ({plan.deferred} more wait for a later session)</span>}
+                </li>
+              )}
+              {[...newCards].map(([what, n]) => (
+                <li key={what}>
+                  Learn {n} new {n === 1 ? "card" : "cards"} from {what}
+                </li>
+              ))}
+              {learning.map((b) => (
+                <li key={`${b.drillId}-${b.passage}`}>
+                  Learn {b.passageTitle ? `“${b.passageTitle}” from ` : ""}
+                  {b.title}, passage {b.passage + 1} of {b.passageCount}
+                  <span className="muted">
+                    {b.from === b.to ? " (run-through only)" : ` (phrases ${b.from + 1}–${b.to}${b.wrapUp ? " and run-through" : ""})`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
 
           {notSaved}
-          <HeldBack prepared={prepared} now={now} onLearnAnyway={props.onLearnAnyway} />
+          {!saved && <HeldBack prepared={prepared} now={now} onLearnAnyway={props.onLearnAnyway} />}
           {prepared.untranslated > 0 && (
             <div className="drill-notice small">
               {prepared.untranslated} {prepared.untranslated === 1 ? "phrase has" : "phrases have"} no English yet, so{" "}
@@ -608,13 +670,18 @@ function SessionView(props: { uid: string; prepared: Prepared; onLearnAnyway: ()
 
           <div className="row" style={{ justifyContent: "center" }}>
             <button className="btn primary drill-start" disabled={!clips} onClick={start}>
-              Start
+              {saved ? "Resume" : "Start"}
             </button>
             <Info label="How a session works">
               Keeps going with the screen off. When you hear the English, say the original before it plays. If you couldn't, press
               Missed (previous on the lock screen or headset) and it gets extra practice.
             </Info>
           </div>
+          {saved && (
+            <button className="btn ghost small" style={{ alignSelf: "center" }} onClick={props.onRestart}>
+              Start a new session
+            </button>
+          )}
         </div>
       )}
     </div>

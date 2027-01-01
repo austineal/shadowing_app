@@ -56,6 +56,8 @@ interface PrepareOptions {
   withAudio?: boolean;
   /** Start new passages even if their reviews won't fit in the coming week (see planSession). */
   learnAnyway?: boolean;
+  /** Use this plan, from an interrupted session, instead of making one. */
+  plan?: SessionPlan;
 }
 
 /** The phrases a block drills: a learning block may cover only part of its passage. */
@@ -64,7 +66,7 @@ function blockPhrases(b: Block): SessionPhrase[] {
   return b.phrases.slice(Math.max(0, b.from - 1), b.to);
 }
 
-/** Plans the session of the schedule with this key (a language code for its main one) as it would run at `now`. */
+/** Loads and plans the session of the schedule with this key (a language code for its main one) as it would run at `now`. */
 export async function prepareSession(uid: string, key: string, now: number, options: PrepareOptions = {}): Promise<Prepared> {
   const { withAudio = true, learnAnyway = false } = options;
   const prefs = await getDrillPrefs(uid);
@@ -112,7 +114,7 @@ export async function prepareSession(uid: string, key: string, now: number, opti
   // The schedule's sessions after this one, which a new passage's reviews have to fit in.
   const counted = recent.filter((l) => drillScheduleKey(l, prefs) === key && l.progress > 0);
   const later = learnAnyway ? undefined : sessionDays(schedule, [...counted, { startedAt: now, endedAt: now }], now, 9);
-  const plan = planSession({
+  const plan = options.plan ?? planSession({
     now,
     budgetSec: schedule.minutes * 60,
     newMaterial: schedule.newMaterial,

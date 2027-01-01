@@ -258,6 +258,17 @@ export interface Current {
   unitCount: number;
 }
 
+/** Where a session is, to carry on from later. Plain data, so it can be stored. */
+export interface SessionState {
+  blockIndex: number;
+  /** The current block's units, with the fix-ups added and tests marked so far. */
+  units: Unit[];
+  unitIndex: number;
+  stepIndex: number;
+  misses: number;
+  missedPhrases: number[];
+}
+
 export class DrillSession {
   readonly blocks: Block[];
   private readonly opts: DrillOptions;
@@ -270,11 +281,36 @@ export class DrillSession {
   private misses = 0;
   private missedPhrases = new Set<number>();
 
-  constructor(blocks: Block[], opts: DrillOptions, onEvent: (e: SessionEvent) => void) {
+  constructor(blocks: Block[], opts: DrillOptions, onEvent: (e: SessionEvent) => void, from?: SessionState) {
     this.blocks = blocks;
     this.opts = opts;
     this.onEvent = onEvent;
-    this.enterBlock(0);
+    if (!from) {
+      this.enterBlock(0);
+      return;
+    }
+    const s = structuredClone(from);
+    this.blockIndex = s.blockIndex;
+    this.units = s.units;
+    this.unitIndex = s.unitIndex;
+    this.stepIndex = s.stepIndex;
+    this.misses = s.misses;
+    this.missedPhrases = new Set(s.missedPhrases);
+  }
+
+  /**
+   * The place to carry on from after an interruption: the start of the current unit, so a phrase
+   * is heard from its English again. Shadowing is long, so it carries on from its current play.
+   */
+  state(): SessionState {
+    return {
+      blockIndex: this.blockIndex,
+      units: this.units,
+      unitIndex: this.unitIndex,
+      stepIndex: this.units[this.unitIndex]?.kind === "shadow" ? this.stepIndex : 0,
+      misses: this.misses,
+      missedPhrases: [...this.missedPhrases],
+    };
   }
 
   get finished(): boolean {
